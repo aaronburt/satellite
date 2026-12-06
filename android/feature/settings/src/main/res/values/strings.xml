@@ -122,7 +122,7 @@
     <string name="settings_granted">Granted</string>
 
     <!-- Notification forwarding -->
-    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notification_forwarding">Notifications</string>
     <string name="settings_notifications_description">Send notifications from apps you choose to Home Assistant, MQTT or your webhook. Off by default.</string>
     <string name="settings_notifications_open">Notification forwarding</string>
     <string name="notifications_switch_title">Forward notifications</string>

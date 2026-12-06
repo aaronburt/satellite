@@ -255,7 +255,7 @@ fun SettingsScreen(
             }
         }
 
-        SectionLabel(stringResource(R.string.settings_notifications))
+        SectionLabel(stringResource(R.string.settings_notification_forwarding))
         ElevatedCard {
             Column(
                 modifier = Modifier
