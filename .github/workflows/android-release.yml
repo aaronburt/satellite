@@ -70,6 +70,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # Robolectric downloads a ~150 MB Android jar from Maven Central the first time a test needs
+      # it, and Maven Central answers 429 when many runners ask at once. Keep the jars between runs.
+      - name: Cache Robolectric Android jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/robolectric.properties') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Install SDK packages
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n1)
@@ -94,8 +103,9 @@ jobs:
           printf 'storeFile=keystore/satellite-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
 
+      # Retried only when the failure was a download problem, never for a failing test.
       - name: Unit tests
-        run: ./gradlew test --stacktrace
+        run: bash ../.github/scripts/gradle-retry.sh test --stacktrace
 
       - name: Assemble release APK
         run: |

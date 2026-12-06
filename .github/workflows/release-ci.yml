@@ -25,3 +25,5 @@ jobs:
         run: .github/scripts/next-version-test.sh
       - name: Test independent release versions
         run: bash .github/scripts/platform-version-test.sh
+      - name: Test gradle-retry.sh
+        run: bash .github/scripts/gradle-retry-test.sh
