@@ -10,13 +10,17 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.util.Base64
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.ClientIdentity
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
@@ -32,7 +36,8 @@ private val sharedCipher: SecretCipher by lazy { KeystoreSecretCipher() }
 
 /**
  * Settings in Preferences DataStore. Non-secret values are stored as-is; the
- * broker password and webhook token are encrypted with [SecretCipher] (see
+ * broker password, webhook token, Home Assistant access token and client
+ * certificate (with its password) are encrypted with [SecretCipher] (see
  * [KeystoreSecretCipher]). A secret that cannot be decrypted reads as absent
  * so the user can re-enter it; the rest of the settings are unaffected.
  */
@@ -195,8 +200,84 @@ class DataStoreSettingsRepository internal constructor(
         }
     }
 
+    override val homeAssistantSettings: Flow<HomeAssistantSettings?> = dataStore.data.map { prefs ->
+        val url = prefs[Keys.HomeAssistantUrl] ?: return@map null
+        HomeAssistantSettings(
+            url = url,
+            accessToken = prefs[Keys.EncryptedHomeAssistantToken]?.let(cipher::decrypt).orEmpty(),
+        )
+    }
+
+    override suspend fun saveHomeAssistantSettings(settings: HomeAssistantSettings) {
+        val token = encryptOrNull(settings.accessToken)
+        dataStore.edit { prefs ->
+            prefs[Keys.HomeAssistantUrl] = settings.url
+            if (token == null) {
+                prefs.remove(Keys.EncryptedHomeAssistantToken)
+            } else {
+                prefs[Keys.EncryptedHomeAssistantToken] = token
+            }
+        }
+    }
+
+    override val tlsSettings: Flow<TlsSettings> = dataStore.data.map { prefs ->
+        TlsSettings(
+            identity = readIdentity(prefs),
+            caCertificatesPem = prefs[Keys.TlsCaPem]?.takeIf { it.isNotBlank() },
+            caLabel = prefs[Keys.TlsCaLabel]?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    /**
+     * The key material and its password are encrypted. If either cannot be
+     * decrypted (Keystore key lost) the identity reads as absent and the user
+     * imports it again; the CA, which is public, is unaffected.
+     */
+    private fun readIdentity(prefs: Preferences): ClientIdentity? {
+        val encryptedP12 = prefs[Keys.EncryptedTlsIdentity] ?: return null
+        val p12 = cipher.decrypt(encryptedP12)?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+            ?: return null
+        val password = when (val encrypted = prefs[Keys.EncryptedTlsPassword]) {
+            null -> ""
+            else -> cipher.decrypt(encrypted) ?: return null
+        }
+        return ClientIdentity(p12, password, prefs[Keys.TlsIdentityLabel].orEmpty())
+    }
+
+    override suspend fun saveTlsSettings(settings: TlsSettings) {
+        // Encrypt before the transaction: if the Keystore fails, nothing is written.
+        val identity = settings.identity
+        val p12 = identity?.let { cipher.encrypt(Base64.getEncoder().encodeToString(it.pkcs12)) }
+        val password = identity?.let { encryptOrNull(it.password) }
+        dataStore.edit { prefs ->
+            if (identity == null || p12 == null) {
+                prefs.remove(Keys.EncryptedTlsIdentity)
+                prefs.remove(Keys.EncryptedTlsPassword)
+                prefs.remove(Keys.TlsIdentityLabel)
+            } else {
+                prefs[Keys.EncryptedTlsIdentity] = p12
+                if (password == null) {
+                    prefs.remove(Keys.EncryptedTlsPassword)
+                } else {
+                    prefs[Keys.EncryptedTlsPassword] = password
+                }
+                prefs[Keys.TlsIdentityLabel] = identity.label
+            }
+            val ca = settings.caCertificatesPem
+            if (ca == null) {
+                prefs.remove(Keys.TlsCaPem)
+                prefs.remove(Keys.TlsCaLabel)
+            } else {
+                prefs[Keys.TlsCaPem] = ca
+                prefs[Keys.TlsCaLabel] = settings.caLabel.orEmpty()
+            }
+        }
+    }
+
     override suspend fun isConfigured(): Boolean = dataStore.data.map { prefs ->
-        prefs[Keys.Host] != null || !prefs[Keys.WebhookUrl].isNullOrBlank()
+        prefs[Keys.Host] != null ||
+            !prefs[Keys.WebhookUrl].isNullOrBlank() ||
+            !prefs[Keys.HomeAssistantUrl].isNullOrBlank()
     }.first()
 
     private object Keys {
@@ -217,6 +298,13 @@ class DataStoreSettingsRepository internal constructor(
         val WebhookUrl = stringPreferencesKey("webhook_url")
         val LegacyWebhookToken = LegacySecretMigration.LegacyWebhookToken
         val EncryptedWebhookToken = LegacySecretMigration.EncryptedWebhookToken
+        val HomeAssistantUrl = stringPreferencesKey("home_assistant_url")
+        val EncryptedHomeAssistantToken = stringPreferencesKey("home_assistant_token_enc")
+        val EncryptedTlsIdentity = stringPreferencesKey("tls_client_p12_enc")
+        val EncryptedTlsPassword = stringPreferencesKey("tls_client_password_enc")
+        val TlsIdentityLabel = stringPreferencesKey("tls_client_label")
+        val TlsCaPem = stringPreferencesKey("tls_ca_pem")
+        val TlsCaLabel = stringPreferencesKey("tls_ca_label")
     }
 
     private companion object {

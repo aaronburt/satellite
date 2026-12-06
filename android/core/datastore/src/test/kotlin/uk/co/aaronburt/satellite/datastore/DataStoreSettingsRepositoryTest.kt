@@ -29,7 +29,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.ClientIdentity
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
@@ -87,6 +90,8 @@ class DataStoreSettingsRepositoryTest {
 
         assertNull(repo.brokerSettings.first())
         assertNull(repo.webhookSettings.first())
+        assertNull(repo.homeAssistantSettings.first())
+        assertEquals(TlsSettings.NONE, repo.tlsSettings.first())
         assertEquals(Transport.MQTT, repo.transport.first())
         assertTrue(repo.reportingEnabled.first())
         assertEquals(emptySet<String>(), repo.enabledControls.first())
@@ -414,6 +419,100 @@ class DataStoreSettingsRepositoryTest {
     }
 
     /** Deterministic, reversible stand-in for the Keystore cipher. */
+    @Test
+    fun `home assistant settings round trip and the token is encrypted at rest`() = runTest {
+        val settings = HomeAssistantSettings("https://ha.local:8123", "llat-secret-token")
+        repository().saveHomeAssistantSettings(settings)
+
+        val reopened = reopen()
+        assertEquals(settings, reopened.homeAssistantSettings.first())
+        assertTrue(reopened.isConfigured())
+        assertTrue(
+            "the access token must not be stored in plaintext",
+            raw().asMap().values.none { it.toString().contains("llat-secret-token") },
+        )
+    }
+
+    @Test
+    fun `home assistant token that cannot be decrypted reads as empty, keeping the url`() = runTest {
+        val repo = repository()
+        repo.saveHomeAssistantSettings(HomeAssistantSettings("https://ha.local", "tok"))
+        cipher.failDecrypt = true
+
+        assertEquals(HomeAssistantSettings("https://ha.local", ""), repo.homeAssistantSettings.first())
+    }
+
+    private val identity =
+        ClientIdentity(byteArrayOf(1, 2, 3, 4, 5), "p12-pass-word", "CN=phone \u00b7 expires 2030-01-01")
+    private val caPem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+
+    @Test
+    fun `tls settings round trip and survive a restart`() = runTest {
+        val tls = TlsSettings(identity, caPem, "Home CA")
+        repository().saveTlsSettings(tls)
+
+        assertEquals(tls, reopen().tlsSettings.first())
+    }
+
+    @Test
+    fun `client certificate and its password are encrypted at rest`() = runTest {
+        val repo = repository()
+        repo.saveTlsSettings(TlsSettings(identity, caPem, "Home CA"))
+
+        val stored = raw().asMap().values.map { it.toString() }
+        assertTrue(stored.none { it.contains("p12-pass-word") })
+        assertTrue(
+            "the PKCS#12 bytes must not be stored in plaintext",
+            stored.none { it.contains(java.util.Base64.getEncoder().encodeToString(identity.pkcs12)) },
+        )
+    }
+
+    @Test
+    fun `a client certificate without a password round trips with an empty password`() = runTest {
+        val repo = repository()
+        val noPassword = ClientIdentity(byteArrayOf(9, 9), "", "CN=x")
+        repo.saveTlsSettings(TlsSettings(noPassword))
+
+        assertEquals(noPassword, repo.tlsSettings.first().identity)
+    }
+
+    @Test
+    fun `saving empty tls settings removes the identity and the CA`() = runTest {
+        val repo = repository()
+        repo.saveTlsSettings(TlsSettings(identity, caPem, "Home CA"))
+        repo.saveTlsSettings(TlsSettings.NONE)
+
+        assertEquals(TlsSettings.NONE, repo.tlsSettings.first())
+        assertTrue(raw().asMap().keys.none { it.name.startsWith("tls_") })
+    }
+
+    @Test
+    fun `an identity that cannot be decrypted reads as absent but the CA is kept`() = runTest {
+        val repo = repository()
+        repo.saveTlsSettings(TlsSettings(identity, caPem, "Home CA"))
+        cipher.failDecrypt = true
+
+        val tls = repo.tlsSettings.first()
+        assertNull("the user must import the certificate again", tls.identity)
+        assertEquals(caPem, tls.caCertificatesPem)
+    }
+
+    @Test
+    fun `a failing keystore leaves previously saved tls settings untouched`() = runTest {
+        val repo = repository()
+        val before = TlsSettings(identity, caPem, "Home CA")
+        repo.saveTlsSettings(before)
+        cipher.failEncrypt = true
+
+        val result = runCatching {
+            repo.saveTlsSettings(TlsSettings(ClientIdentity(byteArrayOf(7), "x", "CN=new")))
+        }
+
+        assertTrue(result.isFailure)
+        cipher.failEncrypt = false
+        assertEquals(before, repo.tlsSettings.first())
+    }
+
     private class FakeCipher : SecretCipher {
         var failEncrypt = false
         var failDecrypt = false

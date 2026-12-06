@@ -1,6 +1,7 @@
 package uk.co.aaronburt.satellite.feature.settings
 
 import android.content.res.Configuration
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,13 +71,8 @@ fun SettingsScreen(
     onUpdateModeChange: (UpdateMode) -> Unit,
     onUpdateIntervalChange: (UpdateInterval) -> Unit,
     onTransportChange: (Transport) -> Unit,
-    onHostChange: (String) -> Unit,
-    onPortChange: (String) -> Unit,
-    onUsernameChange: (String) -> Unit,
-    onPasswordChange: (String) -> Unit,
-    onUseTlsChange: (Boolean) -> Unit,
-    onWebhookUrlChange: (String) -> Unit,
-    onBearerTokenChange: (String) -> Unit,
+    connection: ConnectionActions,
+    certificates: CertificateActions,
     onSave: () -> Unit,
     onTest: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -84,11 +80,10 @@ fun SettingsScreen(
     onOpenInstallSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val reportingLabel = stringResource(R.string.send_to_home_assistant)
-    val tlsLabel = stringResource(R.string.use_tls)
-    var confirmDisableTls by remember { mutableStateOf(false) }
+    val reportingLabel = stringResource(R.string.send_to_endpoint)
     val fieldFocus = remember {
-        listOf("deviceName", "host", "port", "webhookUrl").associateWith { FocusRequester() }
+        listOf("deviceName", "host", "port", "webhookUrl", "homeAssistantUrl", "homeAssistantToken")
+            .associateWith { FocusRequester() }
     }
     LaunchedEffect(state.errors) {
         state.errors.keys.firstOrNull()?.let { fieldFocus[it]?.requestFocus() }
@@ -154,7 +149,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.send_to_home_assistant),
+                            text = stringResource(R.string.send_to_endpoint),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Text(
@@ -223,101 +218,14 @@ fun SettingsScreen(
                     enabled = !state.busy,
                 )
 
-                if (state.transport == Transport.MQTT) {
-                    OutlinedTextField(
-                        value = state.host,
-                        isError = state.errors.containsKey("host"),
-                        supportingText = { state.errors["host"]?.let { Text(stringResource(it)) } },
-                        onValueChange = onHostChange,
-                        enabled = !state.busy,
-                        label = { Text(stringResource(R.string.settings_host)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(fieldFocus.getValue("host"))
-                            .testTag("settings_host"),
-                    )
-                    OutlinedTextField(
-                        value = state.port,
-                        isError = state.errors.containsKey("port"),
-                        supportingText = { state.errors["port"]?.let { Text(stringResource(it)) } },
-                        onValueChange = onPortChange,
-                        enabled = !state.busy,
-                        label = { Text(stringResource(R.string.settings_port)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(fieldFocus.getValue("port"))
-                            .testTag("settings_port"),
-                    )
-                    OutlinedTextField(
-                        value = state.username,
-                        onValueChange = onUsernameChange,
-                        enabled = !state.busy,
-                        label = { Text(stringResource(R.string.settings_username_optional)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_username"),
-                    )
-                    CredentialField(
-                        value = state.password,
-                        onValueChange = onPasswordChange,
-                        isToken = false,
-                        enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth().testTag("settings_password"),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.use_tls), modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = state.useTls,
-                            enabled = !state.busy,
-                            modifier = Modifier.semantics { contentDescription = tlsLabel },
-                            onCheckedChange = { enabled ->
-                                if (enabled) onUseTlsChange(true) else confirmDisableTls = true
-                            },
-                        )
-                    }
-                    if (!state.useTls) {
-                        Text(
-                            text = stringResource(R.string.tls_disabled_warning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = state.webhookUrl,
-                        isError = state.errors.containsKey("webhookUrl"),
-                        supportingText = { state.errors["webhookUrl"]?.let { Text(stringResource(it)) } },
-                        onValueChange = onWebhookUrlChange,
-                        enabled = !state.busy,
-                        label = { Text(stringResource(R.string.settings_webhook_url)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(fieldFocus.getValue("webhookUrl"))
-                            .testTag("settings_webhook_url"),
-                    )
-                    CredentialField(
-                        value = state.bearerToken,
-                        onValueChange = onBearerTokenChange,
-                        isToken = true,
-                        enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth().testTag("settings_bearer_token"),
-                    )
-                    if (state.webhookUrl.trim().startsWith("http://", ignoreCase = true)) {
-                        Text(
-                            text = stringResource(R.string.http_warning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                when (state.transport) {
+                    Transport.MQTT -> MqttFields(state, fieldFocus, connection)
+                    Transport.WEBHOOK -> WebhookFields(state, fieldFocus, connection)
+                    Transport.HOME_ASSISTANT -> HomeAssistantFields(state, fieldFocus, connection)
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                MutualTlsSection(state = state, actions = certificates)
 
                 Button(
                     onClick = onSave,
@@ -358,31 +266,6 @@ fun SettingsScreen(
             onCheckForUpdates = onCheckForUpdates,
             onInstallUpdate = onInstallUpdate,
             onOpenInstallSettings = onOpenInstallSettings,
-        )
-    }
-
-    if (confirmDisableTls) {
-        AlertDialog(
-            onDismissRequest = { confirmDisableTls = false },
-            title = { Text(stringResource(R.string.settings_turn_off_encryption)) },
-            text = {
-                Text(
-                    stringResource(R.string.tls_confirmation),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDisableTls = false
-                        onUseTlsChange(false)
-                    },
-                ) { Text(stringResource(R.string.settings_turn_off_tls)) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    confirmDisableTls = false
-                }) { Text(stringResource(R.string.settings_keep_tls_on)) }
-            },
         )
     }
 }
@@ -594,6 +477,7 @@ private fun UpdateInterval.label(): String = when (this) {
 private fun Transport.label(): String = when (this) {
     Transport.MQTT -> stringResource(R.string.settings_mqtt)
     Transport.WEBHOOK -> stringResource(R.string.settings_webhook)
+    Transport.HOME_ASSISTANT -> stringResource(R.string.settings_home_assistant)
 }
 
 @Suppress("UnusedPrivateMember") // Used by Android Studio previews.
@@ -611,13 +495,8 @@ private fun SettingsScreenPreview() {
             onUpdateModeChange = {},
             onUpdateIntervalChange = {},
             onTransportChange = {},
-            onHostChange = {},
-            onPortChange = {},
-            onUsernameChange = {},
-            onPasswordChange = {},
-            onUseTlsChange = {},
-            onWebhookUrlChange = {},
-            onBearerTokenChange = {},
+            connection = ConnectionActions.None,
+            certificates = CertificateActions.None,
             onSave = {},
             onTest = {},
             onCheckForUpdates = {},

@@ -21,7 +21,8 @@ configure. The word "telemetry" in the app means these device readings.
 - **Webhooks:** readings go to the URL you enter. Desktop also has a separate,
   optional log webhook. Logs can include device names, connection details,
   notification contents, and remote commands. Both desktop webhooks are off by
-  default. Android uses either MQTT or a webhook; desktop can use both.
+  default. Android uses one of MQTT, a webhook or the Home Assistant API; desktop can
+  use both MQTT and a webhook.
 - **Test buttons:** testing a connection or webhook contacts the destination you
   specify. A telemetry test sends real device readings.
 
@@ -134,8 +135,9 @@ system's user configuration directory. This includes credentials in plaintext.
 Exported settings also contain credentials; exports are encrypted only if you
 provide a passphrase.
 
-Android keeps settings in app-private storage and encrypts saved broker passwords
-and webhook tokens using Android Keystore. Older plaintext secrets are migrated
+Android keeps settings in app-private storage and encrypts saved broker passwords,
+webhook tokens, Home Assistant access tokens, and imported client certificates
+(with their passwords) using Android Keystore. Older plaintext secrets are migrated
 on opening the settings store. Android app backup is disabled. Downloaded update
 APKs are also kept in app-private storage.
 

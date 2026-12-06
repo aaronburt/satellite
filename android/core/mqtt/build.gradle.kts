@@ -45,6 +45,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:datastore"))
     implementation(project(":core:discovery"))
+    implementation(project(":core:tls"))
 
     implementation(libs.hivemq.mqtt.client)
     implementation(libs.kotlinx.coroutines.android)

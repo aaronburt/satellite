@@ -3,6 +3,7 @@ package uk.co.aaronburt.satellite.mqtt
 import kotlinx.coroutines.flow.StateFlow
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.TlsSettings
 
 data class MqttMessage(val topic: String, val payload: String)
 
@@ -18,8 +19,16 @@ interface MqttClient {
      * Connects to [settings]. [willTopic] is registered as the Last Will and
      * Testament topic (published as `offline`, retained, by the broker if the
      * connection drops).
+     *
+     * With [BrokerSettings.useTls], [tls] adds the client certificate (mutual
+     * TLS) and any extra trusted CA. It is ignored for plain TCP.
      */
-    suspend fun connect(settings: BrokerSettings, clientId: String, willTopic: String): Result<Unit>
+    suspend fun connect(
+        settings: BrokerSettings,
+        clientId: String,
+        willTopic: String,
+        tls: TlsSettings = TlsSettings.NONE
+    ): Result<Unit>
 
     suspend fun disconnect()
 

@@ -37,4 +37,11 @@ class ServiceNotificationTest {
             assertEquals("Webhook mode", context.serviceNotificationText(state, Transport.WEBHOOK))
         }
     }
+
+    @Test
+    fun `Home Assistant API mode ignores the MQTT connection`() {
+        for (state in listOf(ConnectionState.Disconnected, ConnectionState.Error("x"))) {
+            assertEquals("Home Assistant API mode", context.serviceNotificationText(state, Transport.HOME_ASSISTANT))
+        }
+    }
 }

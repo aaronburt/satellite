@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.mqtt.MqttClient
 import uk.co.aaronburt.satellite.mqtt.MqttMessage
 
@@ -28,7 +29,12 @@ class FakeMqttClient : MqttClient {
         val expirySeconds: Long?
     )
 
-    data class Connect(val settings: BrokerSettings, val clientId: String, val willTopic: String)
+    data class Connect(
+        val settings: BrokerSettings,
+        val clientId: String,
+        val willTopic: String,
+        val tls: TlsSettings = TlsSettings.NONE
+    )
 
     private val state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val connectionState: StateFlow<ConnectionState> = state.asStateFlow()
@@ -59,10 +65,15 @@ class FakeMqttClient : MqttClient {
 
     private var connectedSince = 0L
 
-    override suspend fun connect(settings: BrokerSettings, clientId: String, willTopic: String): Result<Unit> {
+    override suspend fun connect(
+        settings: BrokerSettings,
+        clientId: String,
+        willTopic: String,
+        tls: TlsSettings
+    ): Result<Unit> {
         network()
         calls += "connect ${settings.host}"
-        connects += Connect(settings, clientId, willTopic)
+        connects += Connect(settings, clientId, willTopic, tls)
         return if (connectSucceeds) {
             setConnected(settings.serverUri)
             Result.success(Unit)

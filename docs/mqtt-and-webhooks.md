@@ -226,8 +226,8 @@ Both apps send JSON with `Content-Type: application/json` and optionally
 `Authorization: Bearer <token>`. HTTP 2xx responses count as success. A webhook
 delivers telemetry only; MQTT discovery and remote commands need MQTT.
 
-Desktop can send MQTT and a webhook simultaneously. Android chooses MQTT or
-webhook in Settings.
+Desktop can send MQTT and a webhook simultaneously. Android chooses MQTT,
+webhook or the Home Assistant API in Settings (**Send to endpoint**).
 
 | Field | Desktop | Android |
 | --- | --- | --- |
@@ -288,3 +288,76 @@ Platform differences:
 Because a request can time out after the receiver has processed it, receivers
 may occasionally see the **same snapshot twice**. Treat `device_id` +
 `timestamp` as an idempotency key if duplicates matter.
+
+## Home Assistant API transport (Android)
+
+Choose **Home Assistant** in Settings to skip the broker and the webhook
+automation: the app calls Home Assistant's REST API directly, authenticated with
+a [long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile)
+from your profile page.
+
+For every reported entity it sends `POST <url>/api/states/<entity_id>` with
+`Authorization: Bearer <token>` and a body such as:
+
+```json
+{
+  "state": "73",
+  "attributes": {
+    "friendly_name": "Pixel 8 Battery",
+    "unit_of_measurement": "%",
+    "device_class": "battery",
+    "state_class": "measurement",
+    "icon": "mdi:battery",
+    "satellite_device_id": "a1b2c3d4"
+  }
+}
+```
+
+- The entity id is `<platform>.<device name, slugged>_<key>`, for example
+  `sensor.pixel_8_battery` or `binary_sensor.pixel_8_charging`. Renaming the
+  device creates new entities.
+- Only read-only `sensor` and `binary_sensor` entities are sent. Controls
+  (volume, microphone mute, refresh) and the update entity need MQTT, because
+  the REST API cannot send commands back to the phone.
+- These entities are created by the post itself, so they have no unique ID:
+  they cannot be edited in the UI, are not grouped under a device, and
+  disappear from Home Assistant on restart until the next post (at most one
+  interval later). Use MQTT when you need discovery.
+- The URL may be pasted with a trailing slash or `/api`. It follows the webhook
+  rules: HTTPS, except `localhost`, `127.0.0.1` and `10.0.2.2`.
+- Delivery follows the [recovery policy](#delivery-recovery) above, per entity:
+  only entities that failed are retried, and a rejected request (for example
+  `401` for a revoked token) is not retried.
+
+## Mutual TLS (Android)
+
+Settings has a **Mutual TLS** section, used by every encrypted connection the
+app makes: MQTT with TLS on, an HTTPS webhook, and the Home Assistant API.
+
+- **Client certificate**: import a PKCS#12 file (`.p12` / `.pfx`) containing the
+  certificate and its private key, and enter its password. The file is opened
+  when you save, so a wrong password, a file without a private key, or an
+  expired certificate is reported straight away rather than at connect time.
+- **Trusted CA certificate**: optionally import a PEM or DER `.pem` / `.crt`
+  file (a bundle of several is fine). It is trusted **in addition to** the
+  system roots, so a private CA or a self-signed server certificate works
+  without disabling any verification. Hostname verification stays on.
+- The certificate, its password, and the access token are encrypted at rest
+  with an Android Keystore key. If that key is lost (for example after
+  restoring a backup to another phone) the certificate reads as absent and must
+  be imported again. The CA certificate is public and stored as is.
+- Changing the certificates reconnects MQTT and re-sends to the HTTP endpoints.
+  Plain-TCP MQTT and `http://` URLs never use a client certificate.
+
+Create a client certificate for a typical reverse proxy or broker with, for
+example:
+
+```sh
+openssl req -newkey rsa:2048 -nodes -keyout phone.key -out phone.csr -subj "/CN=my-phone"
+openssl x509 -req -in phone.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 365 -out phone.pem
+openssl pkcs12 -export -inkey phone.key -in phone.pem -name my-phone -out phone.p12
+```
+
+Older Android versions cannot read PKCS#12 files that use newer ciphers; if the
+import fails with "not a PKCS#12 file" for a file you know is valid, re-export
+it with `-keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1`.

@@ -85,4 +85,38 @@ class SettingsValidationTest {
             assertFalse(errors.isEmpty())
         }
     }
+
+    private val homeAssistant = valid.copy(
+        transport = Transport.HOME_ASSISTANT,
+        homeAssistantUrl = "https://ha.local:8123",
+        homeAssistantToken = "llat",
+    )
+
+    @Test
+    fun `Home Assistant needs a complete HTTPS URL and a token`() {
+        assertTrue(homeAssistant.validationErrors().isEmpty())
+
+        listOf("", "ha.local", "ftp://ha.local", "https://user:pw@ha.local", "https://ha.local#x").forEach { url ->
+            val errors = homeAssistant.copy(homeAssistantUrl = url).validationErrors()
+            assertEquals(url, R.string.error_webhook, errors["homeAssistantUrl"])
+        }
+        assertEquals(
+            R.string.error_webhook_https,
+            homeAssistant.copy(homeAssistantUrl = "http://ha.local:8123").validationErrors()["homeAssistantUrl"],
+        )
+        assertTrue(homeAssistant.copy(homeAssistantUrl = "http://10.0.2.2:8123").validationErrors().isEmpty())
+
+        listOf("", "   ").forEach { token ->
+            val errors = homeAssistant.copy(homeAssistantToken = token).validationErrors()
+            assertEquals(R.string.error_ha_token, errors["homeAssistantToken"])
+        }
+    }
+
+    @Test
+    fun `Home Assistant fields are ignored for the other transports`() {
+        val hidden = valid.copy(homeAssistantUrl = "nonsense", homeAssistantToken = "")
+
+        assertTrue(hidden.validationErrors().isEmpty())
+        assertFalse(hidden.copy(transport = Transport.WEBHOOK).validationErrors().containsKey("homeAssistantUrl"))
+    }
 }

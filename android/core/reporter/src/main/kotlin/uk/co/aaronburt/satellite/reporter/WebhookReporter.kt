@@ -3,20 +3,16 @@ package uk.co.aaronburt.satellite.reporter
 import android.content.Context
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
@@ -47,6 +43,8 @@ class WebhookReporter @Inject constructor(
     private val updateStates: UpdateStatesSource = NoUpdateStates
 ) {
 
+    private val poster = JsonPoster(dispatchers)
+
     private var settingsJob: Job? = null
     private var periodicJob: Job? = null
     private var modeJob: Job? = null
@@ -67,7 +65,10 @@ class WebhookReporter @Inject constructor(
         if (periodicJob?.isActive == true) return
 
         settingsJob = appScope.launch {
-            settingsRepository.webhookSettings.collect { publish() }
+            // A changed URL, token or certificate all mean "send again now".
+            combine(settingsRepository.webhookSettings, settingsRepository.tlsSettings) { webhook, tls ->
+                webhook to tls
+            }.collect { publish() }
         }
 
         // The timer restarts whenever the interval setting changes, and the
@@ -126,7 +127,12 @@ class WebhookReporter @Inject constructor(
             timestampEpochMillis = capturedAt,
         )
 
-        val result = post(settings.url, payload, settings.bearerToken)
+        val result = poster.post(
+            settings.url,
+            payload,
+            settings.bearerToken,
+            settingsRepository.tlsSettings.first(),
+        )
         if (result.ok) {
             status.markPublished()
         } else if (result.retryable) {
@@ -143,7 +149,7 @@ class WebhookReporter @Inject constructor(
             if (clock() - capturedAt > WebhookDeliveryPolicy.MAX_AGE_MILLIS) return
             val current = settingsRepository.webhookSettings.first()
             if (current == null || current.url != url) return
-            last = post(url, payload, current.bearerToken)
+            last = poster.post(url, payload, current.bearerToken, settingsRepository.tlsSettings.first())
             if (last.ok) {
                 status.markPublished()
                 return
@@ -152,50 +158,7 @@ class WebhookReporter @Inject constructor(
         }
     }
 
-    internal class PostResult(val code: Int?, val retryAfterMillis: Long = 0, val permanent: Boolean = false) {
-        val ok get() = code != null && code in 200..299
-        val retryable get() = !ok && !permanent && WebhookDeliveryPolicy.isRetryable(code)
-    }
-
-    // Exceptions are deliberately reduced to a retryable/permanent verdict.
-    @Suppress("SwallowedException")
-    private suspend fun post(url: String, body: String, bearerToken: String?): PostResult =
-        withContext(dispatchers.io) {
-            val connection = try {
-                URL(url).openConnection() as HttpURLConnection
-            } catch (e: IOException) {
-                return@withContext PostResult(code = null, permanent = true) // malformed URL
-            } catch (e: IllegalArgumentException) {
-                return@withContext PostResult(code = null, permanent = true)
-            }
-            try {
-                connection.apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = TIMEOUT_MILLIS
-                    readTimeout = TIMEOUT_MILLIS
-                    setRequestProperty("Content-Type", "application/json")
-                    if (!bearerToken.isNullOrBlank()) {
-                        setRequestProperty("Authorization", "Bearer $bearerToken")
-                    }
-                }
-                connection.outputStream.use { it.write(body.toByteArray()) }
-                val code = connection.responseCode
-                PostResult(code, WebhookDeliveryPolicy.parseRetryAfterMillis(connection.getHeaderField("Retry-After")))
-            } catch (e: IllegalArgumentException) {
-                PostResult(code = null, permanent = true)
-            } catch (e: IOException) {
-                PostResult(code = null) // offline, timeout, reset: retryable
-            } finally {
-                connection.disconnect()
-            }
-        }
-
     private fun appVersion(): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
     }.getOrNull() ?: "unknown"
-
-    private companion object {
-        const val TIMEOUT_MILLIS = 10_000
-    }
 }

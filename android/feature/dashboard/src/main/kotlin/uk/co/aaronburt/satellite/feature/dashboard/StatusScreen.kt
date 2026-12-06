@@ -318,6 +318,7 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
 private fun StatusUiState.statusLine(): String = when {
     !reportingEnabled -> "Not reporting to Home Assistant"
     transport == Transport.WEBHOOK -> "Webhook mode"
+    transport == Transport.HOME_ASSISTANT -> "Home Assistant API mode"
     else -> when (val connection = connectionState) {
         ConnectionState.Disconnected -> "Not configured"
         ConnectionState.Connecting -> "Connecting\u2026"

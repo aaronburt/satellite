@@ -16,12 +16,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.reporter.ReporterCoordinator
+import uk.co.aaronburt.satellite.tls.CaBundle
+import uk.co.aaronburt.satellite.tls.TlsImport
+import uk.co.aaronburt.satellite.tls.TlsImportError
+import uk.co.aaronburt.satellite.tls.TlsImportException
 import uk.co.aaronburt.satellite.update.UpdateManager
 import uk.co.aaronburt.satellite.update.UpdateState
 
@@ -35,6 +41,15 @@ class SettingsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    /**
+     * The mutual-TLS settings as edited so far. Nothing is stored until Save, and a newly
+     * picked PKCS#12 file joins it only once it validates there.
+     */
+    private var draftTls = TlsSettings.NONE
+
+    /** A selected, not yet validated, PKCS#12 file. Kept out of the UI state: it is key material. */
+    private var pendingCertificate: ByteArray? = null
 
     init {
         viewModelScope.launch {
@@ -53,7 +68,9 @@ class SettingsViewModel @Inject constructor(
             val updateInterval = settingsRepository.updateInterval.first()
             val transport = settingsRepository.transport.first()
             val webhook = settingsRepository.webhookSettings.first()
+            val homeAssistant = settingsRepository.homeAssistantSettings.first()
             val existing = settingsRepository.brokerSettings.first()
+            draftTls = settingsRepository.tlsSettings.first()
             _uiState.update { state ->
                 state.copy(
                     deviceName = deviceName,
@@ -64,6 +81,10 @@ class SettingsViewModel @Inject constructor(
                     transport = transport,
                     webhookUrl = webhook?.url ?: state.webhookUrl,
                     bearerToken = webhook?.bearerToken.orEmpty(),
+                    homeAssistantUrl = homeAssistant?.url ?: state.homeAssistantUrl,
+                    homeAssistantToken = homeAssistant?.accessToken.orEmpty(),
+                    clientCertificateName = draftTls.identity?.label,
+                    caCertificateName = draftTls.caLabel ?: draftTls.caCertificatesPem?.let { "CA" },
                     host = existing?.host ?: state.host,
                     port = existing?.port?.toString() ?: state.port,
                     username = existing?.username.orEmpty(),
@@ -113,6 +134,80 @@ class SettingsViewModel @Inject constructor(
         it.copy(bearerToken = value, saved = false, errors = emptyMap(), feedback = null, testStatus = null)
     }
 
+    fun onHomeAssistantUrlChange(value: String) = _uiState.update {
+        it.copy(homeAssistantUrl = value, saved = false, errors = emptyMap(), feedback = null, testStatus = null)
+    }
+
+    fun onHomeAssistantTokenChange(value: String) = _uiState.update {
+        it.copy(homeAssistantToken = value, saved = false, errors = emptyMap(), feedback = null, testStatus = null)
+    }
+
+    /**
+     * A PKCS#12 file was chosen ([bytes] is `null` if it could not be read). It is
+     * checked right away when it needs no password, otherwise when saving.
+     */
+    fun onClientCertificateFile(bytes: ByteArray?) {
+        if (bytes == null) {
+            _uiState.update { it.copy(errors = mapOf(CLIENT_CERT_KEY to R.string.error_cert_read)) }
+            return
+        }
+        val unlocked = TlsImport.parseIdentity(bytes, password = "")
+        val error = (unlocked.exceptionOrNull() as? TlsImportException)?.error
+        if (error != null && error != TlsImportError.WRONG_PASSWORD) {
+            _uiState.update { it.copy(errors = mapOf(CLIENT_CERT_KEY to error.message()), saved = false) }
+            return
+        }
+        pendingCertificate = bytes
+        _uiState.update {
+            it.copy(
+                clientCertificateName = unlocked.getOrNull()?.label,
+                clientCertificatePending = true,
+                clientCertificatePassword = "",
+                errors = emptyMap(),
+                saved = false,
+                feedback = null,
+                testStatus = null,
+            )
+        }
+    }
+
+    fun onClientCertificatePasswordChange(value: String) = _uiState.update {
+        it.copy(clientCertificatePassword = value, saved = false, errors = emptyMap(), feedback = null)
+    }
+
+    fun onClearClientCertificate() {
+        pendingCertificate = null
+        draftTls = draftTls.copy(identity = null)
+        _uiState.update {
+            it.copy(
+                clientCertificateName = null,
+                clientCertificatePending = false,
+                clientCertificatePassword = "",
+                errors = emptyMap(),
+                saved = false,
+                feedback = null,
+            )
+        }
+    }
+
+    /** A CA certificate file was chosen ([bytes] is `null` if it could not be read). */
+    fun onCaCertificateFile(bytes: ByteArray?) {
+        val bundle: CaBundle = bytes?.let { TlsImport.parseCaBundle(it).getOrNull() } ?: run {
+            val key = if (bytes == null) R.string.error_cert_read else R.string.error_ca_invalid
+            _uiState.update { it.copy(errors = mapOf(CA_CERT_KEY to key)) }
+            return
+        }
+        draftTls = draftTls.copy(caCertificatesPem = bundle.pem, caLabel = bundle.label)
+        _uiState.update {
+            it.copy(caCertificateName = bundle.label, errors = emptyMap(), saved = false, feedback = null)
+        }
+    }
+
+    fun onClearCaCertificate() {
+        draftTls = draftTls.copy(caCertificatesPem = null, caLabel = null)
+        _uiState.update { it.copy(caCertificateName = null, errors = emptyMap(), saved = false, feedback = null) }
+    }
+
     fun onHostChange(value: String) = _uiState.update {
         it.copy(host = value, saved = false, errors = emptyMap(), feedback = null, testStatus = null)
     }
@@ -141,6 +236,18 @@ class SettingsViewModel @Inject constructor(
         val snapshot = _uiState.value
         if (snapshot.busy || (test && !snapshot.reportingEnabled)) return
         val errors = snapshot.validationErrors()
+        val tls = resolveTls(snapshot)
+        if (errors.isEmpty() && tls.isFailure) {
+            _uiState.update {
+                it.copy(
+                    errors = tls.exceptionOrNull().certificateErrors(),
+                    saved = false,
+                    feedback = R.string.error_correct_fields,
+                    testStatus = null,
+                )
+            }
+            return
+        }
         if (errors.isNotEmpty()) {
             _uiState.update {
                 it.copy(errors = errors, saved = false, feedback = R.string.error_correct_fields, testStatus = null)
@@ -152,7 +259,7 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                persist(snapshot)
+                persist(snapshot, tls.getOrThrow())
                 _uiState.update { it.copy(saved = true, feedback = R.string.saved) }
                 if (test) {
                     _uiState.update { it.copy(testStatus = R.string.test_sending) }
@@ -195,10 +302,44 @@ class SettingsViewModel @Inject constructor(
 
     fun unknownSourcesIntent(): Intent = updateManager.unknownSourcesIntent()
 
-    private suspend fun persist(state: SettingsUiState) {
+    /**
+     * The TLS settings to save: the draft, with a newly picked certificate file opened
+     * using the typed password. Fails with a [TlsImportException] if it does not open.
+     */
+    private fun resolveTls(state: SettingsUiState): Result<TlsSettings> {
+        val file = pendingCertificate ?: return Result.success(draftTls)
+        return TlsImport.parseIdentity(file, state.clientCertificatePassword)
+            .map { identity -> draftTls.copy(identity = identity) }
+    }
+
+    private fun Throwable?.certificateErrors(): Map<String, Int> {
+        val error = (this as? TlsImportException)?.error ?: return mapOf(CLIENT_CERT_KEY to R.string.error_cert_read)
+        val key = if (error == TlsImportError.WRONG_PASSWORD) CLIENT_CERT_PASSWORD_KEY else CLIENT_CERT_KEY
+        return mapOf(key to error.message())
+    }
+
+    private fun TlsImportError.message(): Int = when (this) {
+        TlsImportError.NOT_PKCS12, TlsImportError.NOT_A_CERTIFICATE -> R.string.error_cert_not_pkcs12
+        TlsImportError.WRONG_PASSWORD -> R.string.error_cert_password
+        TlsImportError.NO_PRIVATE_KEY -> R.string.error_cert_no_key
+        TlsImportError.CERTIFICATE_EXPIRED -> R.string.error_cert_expired
+    }
+
+    private suspend fun persist(state: SettingsUiState, tls: TlsSettings) {
         settingsRepository.saveDeviceName(state.deviceName.trim())
-        if (state.transport == Transport.MQTT) {
-            settingsRepository.saveBrokerSettings(
+        // Certificates first: a reporter reacting to the new endpoint must already see them.
+        settingsRepository.saveTlsSettings(tls)
+        draftTls = tls
+        pendingCertificate = null
+        _uiState.update {
+            it.copy(
+                clientCertificateName = tls.identity?.label,
+                clientCertificatePending = false,
+                clientCertificatePassword = "",
+            )
+        }
+        when (state.transport) {
+            Transport.MQTT -> settingsRepository.saveBrokerSettings(
                 BrokerSettings(
                     host = state.host.trim(),
                     port = state.port.trim().toInt(),
@@ -207,15 +348,26 @@ class SettingsViewModel @Inject constructor(
                     useTls = state.useTls,
                 ),
             )
-        } else {
-            settingsRepository.saveWebhookSettings(
+            Transport.WEBHOOK -> settingsRepository.saveWebhookSettings(
                 WebhookSettings(
                     url = state.webhookUrl.trim(),
                     bearerToken = state.bearerToken.trim().ifBlank { null },
                 ),
             )
+            Transport.HOME_ASSISTANT -> settingsRepository.saveHomeAssistantSettings(
+                HomeAssistantSettings(
+                    url = state.homeAssistantUrl.trim(),
+                    accessToken = state.homeAssistantToken.trim(),
+                ),
+            )
         }
         settingsRepository.saveTransport(state.transport)
+    }
+
+    private companion object {
+        const val CLIENT_CERT_KEY = "clientCertificate"
+        const val CLIENT_CERT_PASSWORD_KEY = "clientCertificatePassword"
+        const val CA_CERT_KEY = "caCertificate"
     }
 
     private fun appVersion(): String = runCatching {

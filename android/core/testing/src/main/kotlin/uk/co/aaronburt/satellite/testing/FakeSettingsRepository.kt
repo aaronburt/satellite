@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
@@ -19,6 +21,8 @@ import uk.co.aaronburt.satellite.model.WebhookSettings
 class FakeSettingsRepository(
     broker: BrokerSettings? = null,
     webhook: WebhookSettings? = null,
+    homeAssistant: HomeAssistantSettings? = null,
+    tls: TlsSettings = TlsSettings.NONE,
     transport: Transport = Transport.MQTT,
     reportingEnabled: Boolean = true,
     enabledControls: Set<String> = emptySet(),
@@ -31,6 +35,8 @@ class FakeSettingsRepository(
 
     val brokerState = MutableStateFlow(broker)
     val webhookState = MutableStateFlow(webhook)
+    val homeAssistantState = MutableStateFlow(homeAssistant)
+    val tlsState = MutableStateFlow(tls)
     val transportState = MutableStateFlow(transport)
     val reportingState = MutableStateFlow(reportingEnabled)
     val controlsState = MutableStateFlow(enabledControls)
@@ -41,6 +47,8 @@ class FakeSettingsRepository(
 
     override val brokerSettings: Flow<BrokerSettings?> = brokerState
     override val webhookSettings: Flow<WebhookSettings?> = webhookState
+    override val homeAssistantSettings: Flow<HomeAssistantSettings?> = homeAssistantState
+    override val tlsSettings: Flow<TlsSettings> = tlsState
     override val transport: Flow<Transport> = transportState
     override val reportingEnabled: Flow<Boolean> = reportingState
     override val enabledControls: Flow<Set<String>> = controlsState
@@ -55,6 +63,14 @@ class FakeSettingsRepository(
 
     override suspend fun saveWebhookSettings(settings: WebhookSettings) {
         webhookState.value = settings
+    }
+
+    override suspend fun saveHomeAssistantSettings(settings: HomeAssistantSettings) {
+        homeAssistantState.value = settings
+    }
+
+    override suspend fun saveTlsSettings(settings: TlsSettings) {
+        tlsState.value = settings
     }
 
     override suspend fun saveTransport(transport: Transport) {
@@ -89,7 +105,9 @@ class FakeSettingsRepository(
 
     override suspend fun deviceId(): String = deviceIdValue
 
-    override suspend fun isConfigured(): Boolean = brokerState.value != null || !webhookState.value?.url.isNullOrBlank()
+    override suspend fun isConfigured(): Boolean = brokerState.value != null ||
+        !webhookState.value?.url.isNullOrBlank() ||
+        !homeAssistantState.value?.url.isNullOrBlank()
 
     companion object {
         const val DEVICE_ID = "a1b2c3d4"

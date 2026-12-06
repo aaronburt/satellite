@@ -6,7 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.discovery.Topics
+import uk.co.aaronburt.satellite.model.ClientIdentity
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository.Companion.BROKER
@@ -96,6 +98,80 @@ class MqttConnectionManagerTest {
         settle()
 
         assertEquals(listOf(BROKER, moved), client.connects.map { it.settings })
+    }
+
+    private val tls = TlsSettings(ClientIdentity(byteArrayOf(1, 2), "pw", "CN=phone"), "pem", "CA")
+
+    @Test
+    fun `connects with the saved client certificate and CA`() = runTest {
+        manager(FakeSettingsRepository(broker = BROKER, tls = tls)).start()
+        settle()
+
+        assertEquals(tls, client.connects.single().tls)
+    }
+
+    @Test
+    fun `connects without certificates when none are saved`() = runTest {
+        manager(FakeSettingsRepository(broker = BROKER)).start()
+        settle()
+
+        assertEquals(TlsSettings.NONE, client.connects.single().tls)
+    }
+
+    @Test
+    fun `importing a certificate reconnects so it takes effect`() = runTest {
+        val settings = FakeSettingsRepository(broker = BROKER)
+        manager(settings).start()
+        settle()
+
+        settings.saveTlsSettings(tls)
+        settle()
+
+        assertEquals(listOf(TlsSettings.NONE, tls), client.connects.map { it.tls })
+        assertEquals("same broker", listOf(BROKER, BROKER), client.connects.map { it.settings })
+    }
+
+    @Test
+    fun `removing the certificates reconnects without them`() = runTest {
+        val settings = FakeSettingsRepository(broker = BROKER, tls = tls)
+        manager(settings).start()
+        settle()
+
+        settings.saveTlsSettings(TlsSettings.NONE)
+        settle()
+
+        assertEquals(listOf(tls, TlsSettings.NONE), client.connects.map { it.tls })
+    }
+
+    @Test
+    fun `saving identical certificates again does not reconnect`() = runTest {
+        val settings = FakeSettingsRepository(broker = BROKER, tls = tls)
+        manager(settings).start()
+        settle()
+
+        settings.saveTlsSettings(tls.copy(identity = ClientIdentity(byteArrayOf(1, 2), "pw", "CN=phone")))
+        settle()
+
+        assertEquals(1, client.connects.size)
+    }
+
+    @Test
+    fun `certificates alone do not connect without a broker`() = runTest {
+        manager(FakeSettingsRepository(broker = null, tls = tls)).start()
+        settle()
+
+        assertTrue(client.connects.isEmpty())
+    }
+
+    @Test
+    fun `reconnect keeps using the certificates`() = runTest {
+        val manager = manager(FakeSettingsRepository(broker = BROKER, tls = tls))
+        manager.start()
+        settle()
+
+        manager.reconnect()
+
+        assertEquals(listOf(tls, tls), client.connects.map { it.tls })
     }
 
     @Test

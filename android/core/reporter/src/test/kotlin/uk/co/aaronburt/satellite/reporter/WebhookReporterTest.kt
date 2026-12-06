@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.model.WebhookSettings
@@ -175,6 +176,19 @@ class WebhookReporterTest {
         settings.saveWebhookSettings(WebhookSettings(url("/other")))
         settle()
         assertEquals("/other", takeRequest()?.url?.encodedPath)
+    }
+
+    @Test
+    fun `changing the client certificate or CA posts again`() = runTest {
+        repeat(2) { ok() }
+        reporter().start()
+        settle()
+        takeRequest()
+
+        settings.saveTlsSettings(TlsSettings(caCertificatesPem = "pem", caLabel = "CA"))
+        settle()
+
+        assertNotNull("new certificates mean the endpoint is contacted again", takeRequest())
     }
 
     @Test

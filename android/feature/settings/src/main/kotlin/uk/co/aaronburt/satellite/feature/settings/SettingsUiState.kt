@@ -12,10 +12,16 @@ import uk.co.aaronburt.satellite.update.UpdateState
  * @property reportingEnabled master switch; off stops publishing and the service.
  * @property updateMode periodic "base ping" vs event-driven publishing.
  * @property updateInterval base publish interval.
- * @property transport MQTT broker or HTTP webhook.
+ * @property transport MQTT broker, HTTP webhook or the Home Assistant API.
  * @property host defaults to the emulator alias for the host machine; change it
  * to the PC's LAN IP when running on a physical device.
  * @property webhookUrl endpoint for [Transport.WEBHOOK].
+ * @property homeAssistantUrl instance URL for [Transport.HOME_ASSISTANT].
+ * @property homeAssistantToken long-lived access token for [Transport.HOME_ASSISTANT].
+ * @property clientCertificateName description of the saved or selected client certificate, if any.
+ * @property clientCertificatePending a certificate file was chosen and is checked on save.
+ * @property clientCertificatePassword password for a newly selected certificate file; never prefilled.
+ * @property caCertificateName description of the extra trusted CA, if any.
  */
 data class SettingsUiState(
     val deviceName: String = "",
@@ -31,6 +37,12 @@ data class SettingsUiState(
     val useTls: Boolean = true,
     val webhookUrl: String = DEFAULT_WEBHOOK_URL,
     val bearerToken: String = "",
+    val homeAssistantUrl: String = DEFAULT_HOME_ASSISTANT_URL,
+    val homeAssistantToken: String = "",
+    val clientCertificateName: String? = null,
+    val clientCertificatePending: Boolean = false,
+    val clientCertificatePassword: String = "",
+    val caCertificateName: String? = null,
     val testStatus: Int? = null,
     val feedback: Int? = null,
     val errors: Map<String, Int> = emptyMap(),
@@ -44,5 +56,6 @@ data class SettingsUiState(
         const val DEFAULT_HOST = "10.0.2.2"
         const val DEFAULT_PORT = "8883"
         const val DEFAULT_WEBHOOK_URL = "https://10.0.2.2:8123/api/webhook/"
+        const val DEFAULT_HOME_ASSISTANT_URL = "https://homeassistant.local:8123"
     }
 }
