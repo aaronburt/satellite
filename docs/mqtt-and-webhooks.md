@@ -292,42 +292,62 @@ may occasionally see the **same snapshot twice**. Treat `device_id` +
 ## Home Assistant API transport (Android)
 
 Choose **Home Assistant** in Settings to skip the broker and the webhook
-automation: the app calls Home Assistant's REST API directly, authenticated with
-a [long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile)
-from your profile page.
+automation. The app talks to Home Assistant's **mobile app integration**, the
+same "Native App" API the official companion apps use, so the phone shows up as
+a real **device** with its sensors grouped under it. You need the URL and a
+[long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile)
+from your profile page. The `mobile_app` integration must be loaded, which it is
+by default (it is part of `default_config`).
 
-For every reported entity it sends `POST <url>/api/states/<entity_id>` with
-`Authorization: Bearer <token>` and a body such as:
+How it works:
 
-```json
-{
-  "state": "73",
-  "attributes": {
-    "friendly_name": "Pixel 8 Battery",
-    "unit_of_measurement": "%",
-    "device_class": "battery",
-    "state_class": "measurement",
-    "icon": "mdi:battery",
-    "satellite_device_id": "a1b2c3d4"
-  }
-}
-```
+1. **Registration, once.** The first report calls
+   `POST <url>/api/mobile_app/registrations` with `Authorization: Bearer <token>`
+   and the device's id, name, model, OS and app version
+   (`supports_encryption` is false; transport security is TLS). Home Assistant
+   replies with a `webhook_id` (and a `cloudhook_url` for Home Assistant Cloud
+   users). The app stores them, encrypted, and never needs the token again.
+2. **Sensors.** Everything after that goes to `POST <url>/api/webhook/<webhook_id>`
+   with no token (the webhook id is the credential). Each entity is created once
+   with `register_sensor`, using its key as a stable `unique_id`, its unit, device
+   class, state class, entity category and icon.
+3. **States.** All states travel in a single `update_sensor_states` request. If
+   Home Assistant answers `not_registered` for an entity (a sensor added in a later
+   app version), the app registers it and carries on.
+4. **Keeping in step.** A renamed device or an updated app is sent with
+   `update_registration` once per run. If the instance URL changes the app
+   registers with the new one.
 
-- The entity id is `<platform>.<device name, slugged>_<key>`, for example
-  `sensor.pixel_8_battery` or `binary_sensor.pixel_8_charging`. Renaming the
-  device creates new entities.
-- Only read-only `sensor` and `binary_sensor` entities are sent. Controls
+What you get over the first version of this transport (which posted plain states
+to `/api/states`):
+
+- Entities belong to a **device**, can be renamed, put in areas, and keep their
+  history, and they **survive Home Assistant restarts**.
+- One request per report instead of one per entity.
+- When the app registers for the first time it deletes the old
+  `/api/states` entities (`sensor.<device>_<key>`) so the new ones can take
+  their names. Nothing is lost that was not already vanishing on restart.
+
+Things to know:
+
+- Only read-only `sensor` and `binary_sensor` entities are reported. Controls
   (volume, microphone mute, refresh) and the update entity need MQTT, because
-  the REST API cannot send commands back to the phone.
-- These entities are created by the post itself, so they have no unique ID:
-  they cannot be edited in the UI, are not grouped under a device, and
-  disappear from Home Assistant on restart until the next post (at most one
-  interval later). Use MQTT when you need discovery.
+  the mobile app webhook cannot send commands back to this app.
+- Enum sensors (charger type, network type, and so on) are reported as plain
+  text sensors: the API cannot declare an enum's options.
+- If the registration is removed in Home Assistant (delete the device under
+  *Settings > Devices & services > Mobile App*) the app notices on its next
+  report (`410`, `404` or an empty `200`) and registers again, so a new device
+  appears. If you clear the app's data instead, Home Assistant keeps the old
+  device; delete it there.
+- With Home Assistant Cloud, the `cloudhook_url` is used as a fallback when the
+  instance URL cannot be reached.
 - The URL may be pasted with a trailing slash or `/api`. It follows the webhook
   rules: HTTPS, except `localhost`, `127.0.0.1` and `10.0.2.2`.
-- Delivery follows the [recovery policy](#delivery-recovery) above, per entity:
-  only entities that failed are retried, and a rejected request (for example
-  `401` for a revoked token) is not retried.
+- Delivery follows the [recovery policy](#delivery-recovery) above: a failed report
+  is retried with the original values, and a rejected request (for example `401`
+  for a revoked token when registering) is not retried.
+- Mutual TLS applies to every call, registration included.
 
 ## Mutual TLS (Android)
 

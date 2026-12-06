@@ -56,7 +56,7 @@
     <string name="http_warning">Insecure webhook: plain HTTP is only allowed for local development hosts. Use HTTPS for real deployments.</string>
     <string name="settings_ha_url">Home Assistant URL</string>
     <string name="settings_ha_token">Long-lived access token</string>
-    <string name="settings_ha_help">Create the token on your Home Assistant profile page. Data is sent to Home Assistant\'s REST API as sensors; for devices, controls and entities that survive a restart, use MQTT.</string>
+    <string name="settings_ha_help">Create the token on your Home Assistant profile page. The phone registers once with Home Assistant\'s mobile app integration and appears as a device with its sensors. For controls, use MQTT.</string>
     <string name="settings_mtls">Mutual TLS</string>
     <string name="settings_mtls_description">Present a client certificate and trust a private CA when connecting over TLS or HTTPS. Applies to every transport.</string>
     <string name="settings_client_certificate">Client certificate</string>

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
@@ -36,6 +37,7 @@ class FakeSettingsRepository(
     val brokerState = MutableStateFlow(broker)
     val webhookState = MutableStateFlow(webhook)
     val homeAssistantState = MutableStateFlow(homeAssistant)
+    val homeAssistantRegistrationState = MutableStateFlow<HomeAssistantRegistration?>(null)
     val tlsState = MutableStateFlow(tls)
     val transportState = MutableStateFlow(transport)
     val reportingState = MutableStateFlow(reportingEnabled)
@@ -48,6 +50,7 @@ class FakeSettingsRepository(
     override val brokerSettings: Flow<BrokerSettings?> = brokerState
     override val webhookSettings: Flow<WebhookSettings?> = webhookState
     override val homeAssistantSettings: Flow<HomeAssistantSettings?> = homeAssistantState
+    override val homeAssistantRegistration: Flow<HomeAssistantRegistration?> = homeAssistantRegistrationState
     override val tlsSettings: Flow<TlsSettings> = tlsState
     override val transport: Flow<Transport> = transportState
     override val reportingEnabled: Flow<Boolean> = reportingState
@@ -67,6 +70,10 @@ class FakeSettingsRepository(
 
     override suspend fun saveHomeAssistantSettings(settings: HomeAssistantSettings) {
         homeAssistantState.value = settings
+    }
+
+    override suspend fun saveHomeAssistantRegistration(registration: HomeAssistantRegistration?) {
+        homeAssistantRegistrationState.value = registration
     }
 
     override suspend fun saveTlsSettings(settings: TlsSettings) {

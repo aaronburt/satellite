@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ClientIdentity
+import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.ThemePreference
@@ -221,6 +222,40 @@ class DataStoreSettingsRepository internal constructor(
         }
     }
 
+    /** The webhook id and cloudhook URL are secrets, so they are encrypted. Unreadable means register again. */
+    override val homeAssistantRegistration: Flow<HomeAssistantRegistration?> = dataStore.data.map { prefs ->
+        val url = prefs[Keys.HomeAssistantRegistrationUrl] ?: return@map null
+        val webhookId = prefs[Keys.EncryptedHomeAssistantWebhookId]?.let(cipher::decrypt)?.takeIf { it.isNotBlank() }
+            ?: return@map null
+        HomeAssistantRegistration(
+            url = url,
+            webhookId = webhookId,
+            cloudhookUrl = prefs[Keys.EncryptedHomeAssistantCloudhook]?.let(cipher::decrypt)?.takeIf {
+                it.isNotBlank()
+            },
+        )
+    }
+
+    override suspend fun saveHomeAssistantRegistration(registration: HomeAssistantRegistration?) {
+        val webhookId = registration?.let { cipher.encrypt(it.webhookId) }
+        val cloudhook = registration?.cloudhookUrl?.let { cipher.encrypt(it) }
+        dataStore.edit { prefs ->
+            if (registration == null || webhookId == null) {
+                prefs.remove(Keys.HomeAssistantRegistrationUrl)
+                prefs.remove(Keys.EncryptedHomeAssistantWebhookId)
+                prefs.remove(Keys.EncryptedHomeAssistantCloudhook)
+            } else {
+                prefs[Keys.HomeAssistantRegistrationUrl] = registration.url
+                prefs[Keys.EncryptedHomeAssistantWebhookId] = webhookId
+                if (cloudhook == null) {
+                    prefs.remove(Keys.EncryptedHomeAssistantCloudhook)
+                } else {
+                    prefs[Keys.EncryptedHomeAssistantCloudhook] = cloudhook
+                }
+            }
+        }
+    }
+
     override val tlsSettings: Flow<TlsSettings> = dataStore.data.map { prefs ->
         TlsSettings(
             identity = readIdentity(prefs),
@@ -312,6 +347,9 @@ class DataStoreSettingsRepository internal constructor(
         val EncryptedWebhookToken = LegacySecretMigration.EncryptedWebhookToken
         val HomeAssistantUrl = stringPreferencesKey("home_assistant_url")
         val EncryptedHomeAssistantToken = stringPreferencesKey("home_assistant_token_enc")
+        val HomeAssistantRegistrationUrl = stringPreferencesKey("home_assistant_registration_url")
+        val EncryptedHomeAssistantWebhookId = stringPreferencesKey("home_assistant_webhook_enc")
+        val EncryptedHomeAssistantCloudhook = stringPreferencesKey("home_assistant_cloudhook_enc")
         val EncryptedTlsIdentity = stringPreferencesKey("tls_client_p12_enc")
         val EncryptedTlsPassword = stringPreferencesKey("tls_client_password_enc")
         val TlsIdentityLabel = stringPreferencesKey("tls_client_label")

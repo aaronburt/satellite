@@ -2,6 +2,7 @@ package uk.co.aaronburt.satellite.datastore
 
 import kotlinx.coroutines.flow.Flow
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
@@ -78,6 +79,15 @@ interface SettingsRepository {
     val homeAssistantSettings: Flow<HomeAssistantSettings?>
 
     suspend fun saveHomeAssistantSettings(settings: HomeAssistantSettings)
+
+    /**
+     * The mobile app registration made with [homeAssistantSettings], or `null` before the first
+     * one (or after it was lost or removed). The reporter creates it, not the user.
+     */
+    val homeAssistantRegistration: Flow<HomeAssistantRegistration?>
+
+    /** Saves [registration], or forgets it when `null`. */
+    suspend fun saveHomeAssistantRegistration(registration: HomeAssistantRegistration?)
 
     /**
      * Mutual-TLS material (client certificate, extra CA) applied to every

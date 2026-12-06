@@ -23,12 +23,18 @@ import kotlin.concurrent.thread
  * `127.0.0.1`). It lets tests prove that mutual TLS really happens on the wire.
  *
  * With [httpStatus] set it answers each request as a minimal HTTP/1.1 server
- * would; otherwise it just completes the handshake and closes, which is enough
+ * would, with an empty body. With [respond] it answers with whatever that returns
+ * for the raw request (request line, headers and body), which lets a test stand in
+ * for a real API; otherwise it just completes the handshake and closes, which is enough
  * to observe an MQTT client's TLS layer.
  *
  * Every connection, accepted or refused, is reported through [next].
  */
-class MtlsTestServer(private val httpStatus: Int? = null) : AutoCloseable {
+class MtlsTestServer(private val httpStatus: Int? = null, private val respond: ((request: String) -> Reply)? = null) :
+    AutoCloseable {
+
+    /** An HTTP response for [respond]. */
+    class Reply(val status: Int, val body: String = "")
 
     /** What the server saw on one connection. */
     class Connection(
@@ -88,12 +94,15 @@ class MtlsTestServer(private val httpStatus: Int? = null) : AutoCloseable {
         client.soTimeout = TIMEOUT_MILLIS
         client.startHandshake()
         val subject = (client.session.peerCertificates.first() as X509Certificate).subjectX500Principal.name
-        val request = httpStatus?.let { status ->
-            readRequest(client.inputStream).also {
-                val response = "HTTP/1.1 $status X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                client.outputStream.write(response.toByteArray())
+        val request = if (httpStatus != null || respond != null) {
+            readRequest(client.inputStream).also { raw ->
+                val reply = respond?.invoke(raw) ?: Reply(requireNotNull(httpStatus))
+                val body = reply.body.toByteArray()
+                val head = "HTTP/1.1 ${reply.status} X\r\nContent-Type: application/json\r\n" +
+                    "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                client.outputStream.write(head.toByteArray() + body)
             }
-        } ?: run {
+        } else {
             client.outputStream.write(1)
             null
         }

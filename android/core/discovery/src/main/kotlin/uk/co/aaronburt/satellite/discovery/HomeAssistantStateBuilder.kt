@@ -4,37 +4,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Builds the calls for Home Assistant's REST API (`POST /api/states/<entity_id>`),
- * one per reported entity.
- *
- * Only read-only `sensor` and `binary_sensor` entities are sent: the REST API can
- * set a state but cannot make Home Assistant send commands back, so controls
- * (volume, mute, refresh) and `update` entities need the MQTT transport.
+ * Addresses of the entities the first Android Home Assistant transport created through
+ * `POST /api/states/<entity_id>`. They have no unique id, so they are not grouped under a device
+ * and vanish when Home Assistant restarts. The mobile app transport ([HomeAssistantMobileApp])
+ * replaced it, and removes these leftovers (`DELETE /api/states/<entity_id>`) so the new
+ * entities can take their names.
  */
 object HomeAssistantStateBuilder {
 
-    /** One `POST /api/states/[entityId]` call. */
-    data class StatePost(val entityId: String, val body: String)
-
     private val supportedPlatforms = setOf("sensor", "binary_sensor")
-    private const val MAX_STATE_LENGTH = 255
 
-    /** Whether [spec] can be reported through the REST API. */
+    /** Whether [spec] is a read-only entity, the only kind either Home Assistant transport reports. */
     fun supports(spec: EntitySpec): Boolean = spec.platform in supportedPlatforms && !spec.isControl
 
-    /**
-     * @param states raw values by [EntitySpec.key]; keys without a value, or
-     * that are not [supports]ed, produce no call.
-     */
-    fun build(
-        deviceId: String,
-        deviceName: String,
-        specs: List<EntitySpec>,
-        states: Map<String, String>
-    ): List<StatePost> = specs.filter(::supports).mapNotNull { spec ->
-        val value = states[spec.key] ?: return@mapNotNull null
-        StatePost(entityId(deviceName, spec), body(deviceId, deviceName, spec, value))
-    }
+    /** The `entity_id` of every entity the old transport could have created for [deviceName]. */
+    fun legacyEntityIds(deviceName: String, specs: List<EntitySpec>): List<String> =
+        specs.filter(::supports).map { entityId(deviceName, it) }
 
     /**
      * The endpoint for [entityId] under the instance at [baseUrl]. A trailing
@@ -49,24 +34,4 @@ object HomeAssistantStateBuilder {
     /** Lower-case ASCII with single underscores, as Home Assistant requires for object ids. */
     fun slug(name: String): String =
         name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "satellite" }
-
-    private fun body(deviceId: String, deviceName: String, spec: EntitySpec, value: String): String {
-        val attributes = JSONObject().apply {
-            put("friendly_name", "$deviceName ${spec.name}")
-            put("satellite_device_id", deviceId)
-            spec.unit?.let { put("unit_of_measurement", it) }
-            spec.deviceClass?.let { put("device_class", it) }
-            spec.stateClass?.let { put("state_class", it) }
-            spec.icon?.let { put("icon", it) }
-            spec.options?.let { put("options", JSONArray(it)) }
-        }
-        return JSONObject().apply {
-            put("state", state(spec, value))
-            put("attributes", attributes)
-        }.toString()
-    }
-
-    // Telemetry reports binary sensors as ON/OFF; Home Assistant's own states are lower case.
-    private fun state(spec: EntitySpec, value: String): String =
-        (if (spec.platform == "binary_sensor") value.lowercase() else value).take(MAX_STATE_LENGTH)
 }

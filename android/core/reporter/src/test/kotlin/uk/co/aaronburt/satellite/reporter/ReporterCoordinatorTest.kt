@@ -27,6 +27,7 @@ import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeHomeAssistant
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository.Companion.BROKER
@@ -231,36 +232,34 @@ class ReporterCoordinatorTest {
         assertEquals("offline", client.lastPayload(topics.availability))
     }
 
-    /** A Home Assistant that accepts every state it is sent. */
+    private val home = FakeHomeAssistant()
+
+    /** A Home Assistant with the mobile app integration. */
     private fun homeAssistant(): MockWebServer = MockWebServer().apply {
-        dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) = MockResponse.Builder().code(200).build()
-        }
+        dispatcher = FakeHomeAssistantDispatcher(home)
         start()
     }
 
     @Test
-    fun `switching to the Home Assistant API closes MQTT, marks the device offline and posts states instead`() =
-        runTest {
-            val ha = homeAssistant()
-            try {
-                settings.homeAssistantState.value = HomeAssistantSettings(ha.url("/").toString(), "llat")
-                coordinator().start()
-                settle()
+    fun `switching to the Home Assistant API closes MQTT, marks it offline and reports there`() = runTest {
+        val ha = homeAssistant()
+        try {
+            settings.homeAssistantState.value = HomeAssistantSettings(ha.url("/").toString(), "llat")
+            coordinator().start()
+            settle()
 
-                settings.saveTransport(Transport.HOME_ASSISTANT)
-                settle()
+            settings.saveTransport(Transport.HOME_ASSISTANT)
+            settle()
 
-                assertEquals("offline", client.lastPayload(topics.availability))
-                assertEquals(ConnectionState.Disconnected, client.connectionState.value)
-                val request = ha.takeRequest(200, TimeUnit.MILLISECONDS)
-                assertNotNull(request)
-                assertTrue(request!!.url.encodedPath.startsWith("/api/states/"))
-                assertNull("the webhook is not used", webhookRequest())
-            } finally {
-                ha.close()
-            }
+            assertEquals("offline", client.lastPayload(topics.availability))
+            assertEquals(ConnectionState.Disconnected, client.connectionState.value)
+            assertEquals("registered once", 1, home.registrationCount)
+            assertTrue(home.webhookCalls("update_sensor_states").isNotEmpty())
+            assertNull("the webhook is not used", webhookRequest())
+        } finally {
+            ha.close()
         }
+    }
 
     @Test
     fun `switching from the Home Assistant API to a webhook stops the API reporter`() = runTest {
