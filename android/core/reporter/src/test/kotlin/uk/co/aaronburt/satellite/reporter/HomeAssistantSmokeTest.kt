@@ -105,6 +105,7 @@ class HomeAssistantSmokeTest {
         scope.cancel()
         removeDevice()
         runCatching { removeMobileAppDevice() }
+        Unit // an @After method must return void
     }
 
     private fun startApp(enabledControls: Set<String>) = runBlocking {
