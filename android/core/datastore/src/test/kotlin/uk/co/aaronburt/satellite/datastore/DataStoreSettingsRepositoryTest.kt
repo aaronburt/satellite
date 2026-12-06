@@ -32,6 +32,7 @@ import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ClientIdentity
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.NotificationSettings
 import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
@@ -97,6 +98,7 @@ class DataStoreSettingsRepositoryTest {
         assertEquals(Transport.MQTT, repo.transport.first())
         assertTrue(repo.reportingEnabled.first())
         assertEquals(emptySet<String>(), repo.enabledControls.first())
+        assertEquals(NotificationSettings(enabled = false, packages = emptySet()), repo.notificationSettings.first())
         assertEquals(UpdateMode.PERIODIC, repo.updateMode.first())
         assertEquals(UpdateInterval.FIVE_MINUTES, repo.updateInterval.first())
         assertEquals(ThemePreference.SYSTEM, repo.themePreference.first())
@@ -208,6 +210,57 @@ class DataStoreSettingsRepositoryTest {
         repo.setControlEnabled("volume_media", false)
         repo.setControlEnabled("not_enabled", false)
         assertEquals(setOf("mic_muted"), reopen().enabledControls.first())
+    }
+
+    @Test
+    fun `notification forwarding is off, with no apps picked, until the user turns it on`() = runTest {
+        val repo = repository()
+
+        assertFalse(repo.notificationSettings.first().enabled)
+        assertTrue(repo.notificationSettings.first().packages.isEmpty())
+
+        repo.saveNotificationsEnabled(true)
+        assertEquals(NotificationSettings(enabled = true), reopen().notificationSettings.first())
+        assertFalse("turning it on picks nothing", reopen().notificationSettings.first().forwards("com.example.chat"))
+    }
+
+    @Test
+    fun `apps are picked and un-picked individually and the choice survives a restart`() = runTest {
+        val repo = repository()
+        repo.setNotificationAppSelected("com.example.chat", true)
+        repo.setNotificationAppSelected("com.example.mail", true)
+        repo.setNotificationAppSelected("com.example.chat", true)
+        assertEquals(setOf("com.example.chat", "com.example.mail"), repo.notificationSettings.first().packages)
+
+        repo.setNotificationAppSelected("com.example.chat", false)
+        repo.setNotificationAppSelected("com.example.never", false)
+
+        assertEquals(setOf("com.example.mail"), reopen().notificationSettings.first().packages)
+    }
+
+    @Test
+    fun `the whole selection can be replaced or cleared, without touching the switch`() = runTest {
+        val repo = repository()
+        repo.saveNotificationsEnabled(true)
+        repo.setNotificationAppSelected("com.example.chat", true)
+
+        repo.saveNotificationApps(setOf("com.example.a", "com.example.b"))
+        assertEquals(
+            NotificationSettings(true, setOf("com.example.a", "com.example.b")),
+            reopen().notificationSettings.first(),
+        )
+
+        repo.saveNotificationApps(emptySet())
+        assertEquals(NotificationSettings(true, emptySet()), reopen().notificationSettings.first())
+    }
+
+    @Test
+    fun `notification settings are not mistaken for a configured transport`() = runTest {
+        val repo = repository()
+        repo.saveNotificationsEnabled(true)
+        repo.setNotificationAppSelected("com.example.chat", true)
+
+        assertFalse(repo.isConfigured())
     }
 
     @Test

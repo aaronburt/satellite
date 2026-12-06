@@ -37,6 +37,12 @@ class FakeHomeAssistant(
 
         /** Current states by unique id. */
         val states = mutableMapOf<String, Any?>()
+
+        /** Current attributes by unique id, as last registered or updated. */
+        val attributes = mutableMapOf<String, JSONObject?>()
+
+        /** Events fired through the webhook (`fire_event` data), oldest first. */
+        val events = CopyOnWriteArrayList<JSONObject>()
     }
 
     /** Whether the mobile app integration is loaded; when not, registering gives `404`. */
@@ -103,6 +109,7 @@ class FakeHomeAssistant(
         return when (json.optString("type")) {
             "register_sensor" -> registerSensor(device, json.getJSONObject("data"))
             "update_sensor_states" -> updateStates(device, json.getJSONArray("data"))
+            "fire_event" -> fireEvent(device, json.getJSONObject("data"))
             "update_registration" -> {
                 val data = json.getJSONObject("data")
                 data.keys().forEach { device.registration.put(it, data.get(it)) }
@@ -110,6 +117,13 @@ class FakeHomeAssistant(
             }
             else -> MtlsTestServer.Reply(BAD_REQUEST)
         }
+    }
+
+    /** Home Assistant answers a fired event with `204 No Content`. */
+    private fun fireEvent(device: Device, data: JSONObject): MtlsTestServer.Reply {
+        if (data.optString("event_type").isBlank()) return MtlsTestServer.Reply(BAD_REQUEST)
+        device.events += data
+        return MtlsTestServer.Reply(NO_CONTENT)
     }
 
     private fun unknown() = when (unknownWebhook) {
@@ -122,6 +136,7 @@ class FakeHomeAssistant(
         val isNew = id !in device.sensors
         device.sensors[id] = data
         device.states[id] = data.opt("state")
+        device.attributes[id] = data.optJSONObject("attributes")
         return MtlsTestServer.Reply(if (isNew) CREATED else OK, JSONObject().put("success", true).toString())
     }
 
@@ -132,6 +147,7 @@ class FakeHomeAssistant(
             val id = entry.getString("unique_id")
             if (id in device.sensors) {
                 device.states[id] = entry.opt("state")
+                if (entry.has("attributes")) device.attributes[id] = entry.optJSONObject("attributes")
                 reply.put(id, JSONObject().put("success", true))
             } else {
                 val error = JSONObject().put("code", "not_registered").put("message", "$id is not registered")
@@ -153,6 +169,7 @@ class FakeHomeAssistant(
         const val STATES = "/api/states/"
         const val OK = 200
         const val CREATED = 201
+        const val NO_CONTENT = 204
         const val BAD_REQUEST = 400
         const val UNAUTHORIZED = 401
         const val NOT_FOUND = 404

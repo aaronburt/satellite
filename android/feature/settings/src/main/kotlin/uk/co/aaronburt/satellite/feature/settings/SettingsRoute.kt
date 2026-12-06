@@ -12,7 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsRoute(onOpenNotifications: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -64,5 +64,6 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
         onCheckForUpdates = viewModel::onCheckForUpdates,
         onInstallUpdate = viewModel::onInstallUpdate,
         onOpenInstallSettings = { context.startActivity(viewModel.unknownSourcesIntent()) },
+        onOpenNotifications = onOpenNotifications,
     )
 }

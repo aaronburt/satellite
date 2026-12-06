@@ -78,6 +78,7 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     onInstallUpdate: () -> Unit,
     onOpenInstallSettings: () -> Unit,
+    onOpenNotifications: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val reportingLabel = stringResource(R.string.send_to_endpoint)
@@ -250,6 +251,30 @@ fun SettingsScreen(
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     state.feedback?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
                     state.testStatus?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
+
+        SectionLabel(stringResource(R.string.settings_notifications))
+        ElevatedCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_notifications_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onOpenNotifications,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_notifications"),
+                ) {
+                    Text(stringResource(R.string.settings_notifications_open))
                 }
             }
         }
@@ -502,6 +527,7 @@ private fun SettingsScreenPreview() {
             onCheckForUpdates = {},
             onInstallUpdate = {},
             onOpenInstallSettings = {},
+            onOpenNotifications = {},
         )
     }
 }

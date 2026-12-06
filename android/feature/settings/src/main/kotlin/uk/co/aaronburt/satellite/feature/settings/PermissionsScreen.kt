@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import uk.co.aaronburt.satellite.feature.settings.notifications.NotificationAccess
 
 private data class RuntimePermission(
     val permission: String,
@@ -99,8 +102,13 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
         mutableStateOf(permissions.associate { it.permission to context.isGranted(it.permission) })
     }
 
+    // Notification access is a switch in system settings, not a runtime permission, so it is
+    // tracked on its own and does not count towards the runtime permissions above.
+    var notificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
+
     LifecycleResumeEffect(Unit) {
         granted = permissions.associate { it.permission to context.isGranted(it.permission) }
+        notificationAccess = NotificationAccess.isGranted(context)
         onPauseOrDispose { }
     }
 
@@ -162,6 +170,18 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+
+        SectionLabel(stringResource(R.string.settings_special_access))
+        ElevatedCard {
+            NotificationAccessRow(
+                granted = notificationAccess,
+                onOpen = {
+                    if (!NotificationAccess.openSettings(context)) {
+                        Toast.makeText(context, R.string.notifications_access_unavailable, Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
         }
 
         SectionLabel(stringResource(R.string.settings_battery))
@@ -237,6 +257,43 @@ private fun PermissionRow(item: RuntimePermission, granted: Boolean, onGrant: ()
             Button(onClick = onGrant) {
                 Text(stringResource(R.string.grant_permission, stringResource(item.label)))
             }
+        }
+    }
+}
+
+/** Notification access: the status, and the way to the system screen where it is switched on. */
+@Composable
+private fun NotificationAccessRow(granted: Boolean, onOpen: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column {
+            Text(stringResource(R.string.notifications_access_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.permission_notification_access_rationale),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (granted) {
+            Text(
+                text = stringResource(R.string.settings_granted),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.notifications_access_restricted_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Button(onClick = onOpen, modifier = Modifier.testTag("permissions_notification_access")) {
+            Text(stringResource(R.string.notifications_access_open))
         }
     }
 }

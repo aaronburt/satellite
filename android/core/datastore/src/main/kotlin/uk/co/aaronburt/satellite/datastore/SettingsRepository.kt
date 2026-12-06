@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.NotificationSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
@@ -96,6 +97,20 @@ interface SettingsRepository {
     val tlsSettings: Flow<TlsSettings>
 
     suspend fun saveTlsSettings(settings: TlsSettings)
+
+    /**
+     * Notification forwarding: the master switch (off by default) and the apps the user picked
+     * (none by default).
+     */
+    val notificationSettings: Flow<NotificationSettings>
+
+    suspend fun saveNotificationsEnabled(enabled: Boolean)
+
+    /** Picks or un-picks one app, by application id. */
+    suspend fun setNotificationAppSelected(packageName: String, selected: Boolean)
+
+    /** Replaces the whole selection, e.g. for "select all" and "clear". */
+    suspend fun saveNotificationApps(packages: Set<String>)
 
     /** Stable identifier for this install, used in MQTT topics. Generated on first use. */
     suspend fun deviceId(): String

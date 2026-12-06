@@ -150,3 +150,17 @@ Use the checks in [Contributing](../CONTRIBUTING.md) and report the exact failin
 command and error. Include OS/app versions, transport, steps to reproduce, and
 sanitized logs. Remove passwords, tokens, and token-bearing UI URLs. Report
 security issues through the [private security process](../SECURITY.md).
+
+## Android notifications are not forwarded
+
+1. Settings > Notification forwarding: the switch is on and the app is ticked. Only
+   apps with a launcher icon are listed.
+2. Notification access shows **Granted** (also on the Permissions tab). If Android's
+   switch is greyed out, open Satellite's App info, tap the menu and choose
+   **Allow restricted settings**, then try again.
+3. Reporting is on and the selected transport is configured. A notification is only
+   sent while that transport works; it is retried for up to 5 minutes.
+4. The notification is not one of the skipped kinds: ongoing (music, navigation),
+   a group summary, empty, or a repeat of the same title and text within 10 seconds.
+5. Some phones stop apps that run in the background. Allow Satellite to ignore
+   battery optimisation (Permissions tab) so Android keeps the listener bound.

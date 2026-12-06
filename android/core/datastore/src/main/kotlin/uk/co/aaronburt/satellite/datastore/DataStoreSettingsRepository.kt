@@ -20,6 +20,7 @@ import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ClientIdentity
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.NotificationSettings
 import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
@@ -321,6 +322,28 @@ class DataStoreSettingsRepository internal constructor(
         }
     }
 
+    override val notificationSettings: Flow<NotificationSettings> = dataStore.data.map { prefs ->
+        NotificationSettings(
+            enabled = prefs[Keys.NotificationsEnabled] ?: false,
+            packages = prefs[Keys.NotificationPackages].orEmpty(),
+        )
+    }
+
+    override suspend fun saveNotificationsEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.NotificationsEnabled] = enabled }
+    }
+
+    override suspend fun setNotificationAppSelected(packageName: String, selected: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.NotificationPackages].orEmpty()
+            prefs[Keys.NotificationPackages] = if (selected) current + packageName else current - packageName
+        }
+    }
+
+    override suspend fun saveNotificationApps(packages: Set<String>) {
+        dataStore.edit { it[Keys.NotificationPackages] = packages }
+    }
+
     override suspend fun isConfigured(): Boolean = dataStore.data.map { prefs ->
         prefs[Keys.Host] != null ||
             !prefs[Keys.WebhookUrl].isNullOrBlank() ||
@@ -342,6 +365,8 @@ class DataStoreSettingsRepository internal constructor(
         val Transport = stringPreferencesKey("transport")
         val ReportingEnabled = booleanPreferencesKey("reporting_enabled")
         val EnabledControls = stringSetPreferencesKey("enabled_controls")
+        val NotificationsEnabled = booleanPreferencesKey("notifications_enabled")
+        val NotificationPackages = stringSetPreferencesKey("notifications_packages")
         val WebhookUrl = stringPreferencesKey("webhook_url")
         val LegacyWebhookToken = LegacySecretMigration.LegacyWebhookToken
         val EncryptedWebhookToken = LegacySecretMigration.EncryptedWebhookToken

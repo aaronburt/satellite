@@ -8,6 +8,7 @@ package uk.co.aaronburt.satellite.discovery
  * State:        `<base>/state/<key>`         (retained)
  * Commands:     `<base>/cmd/<action>`        (never retained)
  * Discovery:    `homeassistant/device/satellite_<deviceId>/config` (retained)
+ * Notifications: `<base>/event/notification`   (one JSON event per notification, never retained)
  * HA birth:     `homeassistant/status`
  */
 class Topics(private val deviceId: String) {
@@ -19,6 +20,9 @@ class Topics(private val deviceId: String) {
     val discovery: String = "$DISCOVERY_PREFIX/device/satellite_$deviceId/config"
 
     fun state(key: String): String = "$base/state/$key"
+
+    /** Where forwarded notifications are published: not retained, so nothing is replayed to a late subscriber. */
+    val notificationEvent: String = "$base/event/notification"
 
     val commandPrefix: String = "$base/$COMMAND_SEGMENT/"
 

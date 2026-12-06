@@ -29,6 +29,10 @@ connection supports mutual TLS (a client certificate and a private CA).
 5. Grant the permissions needed for the readings you want. In Entities, explicitly
    enable supported media-volume or microphone-mute controls if needed; controls
    are disabled by default.
+6. Optional: forward notifications from apps you pick, under Settings >
+   Notification forwarding. It needs Notification access, which the Permissions tab
+   links to, and is off until you turn it on. See
+   [Notification forwarding](../docs/mqtt-and-webhooks.md#notification-forwarding-android).
 
 On a physical phone, use the broker's LAN address rather than `localhost` or
 `10.0.2.2`. The standard Android emulator uses `10.0.2.2` to reach the development

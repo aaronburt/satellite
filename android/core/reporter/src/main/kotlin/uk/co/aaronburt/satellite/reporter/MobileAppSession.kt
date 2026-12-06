@@ -11,6 +11,7 @@ import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
 import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.NotificationEvent
 import uk.co.aaronburt.satellite.model.TlsSettings
 
 /**
@@ -34,38 +35,51 @@ internal class MobileAppSession(
      * One at a time: two overlapping reports must not both register and leave a duplicate device behind.
      */
     suspend fun deliver(settings: HomeAssistantSettings, readings: List<HomeAssistantMobileApp.Reading>): PostResult? =
-        deliveryLock.withLock {
-            val tls = settingsRepository.tlsSettings.first()
-            var registration = currentRegistration(settings)
-            var registeredNow = false
-            if (registration == null) {
-                registration = when (val result = register(settings, tls)) {
-                    is MobileAppClient.RegisterResult.Registered -> result.registration
-                    is MobileAppClient.RegisterResult.Failed -> return@withLock result.result
-                }
-                registeredNow = true
-            }
+        deliverWith(settings) { registration, tls -> client.sync(registration, readings, tls) }
 
-            var result = client.sync(registration, readings, tls)
-            if (result == MobileAppClient.SyncResult.RegistrationGone && !registeredNow) {
-                // Removed in Home Assistant (or its restart forgot it): make a fresh one, once.
-                settingsRepository.saveHomeAssistantRegistration(null)
-                registration = when (val again = register(settings, tls)) {
-                    is MobileAppClient.RegisterResult.Registered -> again.registration
-                    is MobileAppClient.RegisterResult.Failed -> return@withLock again.result
-                }
-                result = client.sync(registration, readings, tls)
+    /** Reports [event] the same way: registering first if needed. Returns why it failed, or `null`. */
+    suspend fun deliver(settings: HomeAssistantSettings, event: NotificationEvent): PostResult? =
+        deliverWith(settings) { registration, tls -> client.sendNotification(registration, deviceInfo(), event, tls) }
+
+    /**
+     * Runs [send] against this phone's registration, creating it first if there is none, and creating
+     * it again (once) if [send] finds it gone. Shares the lock with every other delivery.
+     */
+    private suspend fun deliverWith(
+        settings: HomeAssistantSettings,
+        send: suspend (HomeAssistantRegistration, TlsSettings) -> MobileAppClient.SyncResult
+    ): PostResult? = deliveryLock.withLock {
+        val tls = settingsRepository.tlsSettings.first()
+        var registration = currentRegistration(settings)
+        var registeredNow = false
+        if (registration == null) {
+            registration = when (val result = register(settings, tls)) {
+                is MobileAppClient.RegisterResult.Registered -> result.registration
+                is MobileAppClient.RegisterResult.Failed -> return@withLock result.result
             }
-            when (result) {
-                MobileAppClient.SyncResult.Delivered -> {
-                    refreshRegistration(registration, tls)
-                    null
-                }
-                // A registration that is gone straight after being created will not improve by waiting.
-                MobileAppClient.SyncResult.RegistrationGone -> PostResult(code = HTTP_GONE, permanent = true)
-                is MobileAppClient.SyncResult.Failed -> result.result
-            }
+            registeredNow = true
         }
+
+        var result = send(registration, tls)
+        if (result == MobileAppClient.SyncResult.RegistrationGone && !registeredNow) {
+            // Removed in Home Assistant (or its restart forgot it): make a fresh one, once.
+            settingsRepository.saveHomeAssistantRegistration(null)
+            registration = when (val again = register(settings, tls)) {
+                is MobileAppClient.RegisterResult.Registered -> again.registration
+                is MobileAppClient.RegisterResult.Failed -> return@withLock again.result
+            }
+            result = send(registration, tls)
+        }
+        when (result) {
+            MobileAppClient.SyncResult.Delivered -> {
+                refreshRegistration(registration, tls)
+                null
+            }
+            // A registration that is gone straight after being created will not improve by waiting.
+            MobileAppClient.SyncResult.RegistrationGone -> PostResult(code = HTTP_GONE, permanent = true)
+            is MobileAppClient.SyncResult.Failed -> result.result
+        }
+    }
 
     /** The saved registration, if it belongs to the instance the settings point at now. */
     private suspend fun currentRegistration(settings: HomeAssistantSettings): HomeAssistantRegistration? =

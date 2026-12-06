@@ -151,6 +151,7 @@ ID. The prefix is fixed in the current Android implementation.
 | Device commands | `<base>/cmd/<action>` | 1 subscription | Publish commands without retain |
 | Device discovery | `homeassistant/device/satellite_<device_id>/config` | 1 | Retained; 7 days |
 | Home Assistant birth | `homeassistant/status` | 0 subscription | `online` triggers discovery and state refresh |
+| Forwarded notification | `<base>/event/notification` | 1 | Not retained; 5 minute expiry |
 
 Sensor states are strings such as `87`, `ON`, or `wifi`. Read-only entities are
 included by the catalog; controllable entities are added only after opt-in.
@@ -392,3 +393,124 @@ openssl pkcs12 -export -inkey phone.key -in phone.pem -name my-phone -out phone.
 Older Android versions cannot read PKCS#12 files that use newer ciphers; if the
 import fails with "not a PKCS#12 file" for a file you know is valid, re-export
 it with `-keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1`.
+
+## Notification forwarding (Android)
+
+Android can forward the notifications of apps you choose over whichever transport is
+selected. It is **off by default**, and switching it on forwards nothing until you also
+pick apps, so granting access sends nothing by itself.
+
+Set it up under **Settings > Notification forwarding**:
+
+1. Turn on **Forward notifications**.
+2. Grant **Notification access**. It is a special access Android keeps in system settings,
+   not a runtime permission, so the app can only open that screen: use the button here or
+   on the **Permissions** tab, which shows whether it is on. Android blocks the toggle for
+   apps installed from outside the Play Store until you open Satellite's App info, tap the
+   menu and choose **Allow restricted settings**.
+3. Pick apps. The list shows apps with a launcher icon, with their icons, searchable by
+   name or application id, with an **All apps / Selected** filter. **Select shown** is
+   offered only while a search is typed, so one tap cannot pick everything.
+
+Only the picked apps' notifications are read. For any other app the listener looks at
+the package name and nothing else.
+
+What is sent, and what is not:
+
+| Sent | Not sent |
+| --- | --- |
+| Title and text of a notification when it is posted | Ongoing notifications (music, navigation, running services) |
+| That it was removed (without its content) | Group summaries (the "5 new messages" line over the messages themselves) |
+| The app, its application id, and when | Notifications with neither title nor text |
+| | Satellite's own notifications |
+| | The same title and text from the same app again within 10 seconds |
+
+A removal is only sent for a notification that was sent when it was posted during the
+current run. Nothing about a notification is written to disk, and notifications that were
+already showing when forwarding started are not replayed. Content longer than 256
+characters (title) or 2,048 (text) is cut. With reporting switched off, or on a transport
+that is not configured, nothing is sent.
+
+Every notification carries these fields:
+
+| Field | Value |
+| --- | --- |
+| `event_type` | `posted` or `removed` |
+| `package` | application id, e.g. `com.whatsapp` |
+| `app` | the app's name, or its application id if Android will not say |
+| `key` | Android's key for the notification; the same on post and removal |
+| `posted_at` | when it was posted, Unix milliseconds |
+| `title`, `text` | only on `posted` |
+
+**MQTT** publishes those fields plus `timestamp` (when it happened: the post time, or the
+removal time) to `satellite/<device_id>/event/notification`, QoS 1, not retained, so a
+subscriber that connects later is not told about old notifications:
+
+```json
+{"event_type":"posted","package":"com.whatsapp","app":"WhatsApp","key":"0|com.whatsapp|7|null|10123","posted_at":1792800000000,"title":"Anna","text":"Dinner at 7?","timestamp":1792800000000}
+```
+
+No Home Assistant discovery entity is created for it; use an
+[MQTT trigger](https://www.home-assistant.io/docs/automation/trigger/#mqtt-trigger) on
+that topic and read `trigger.payload_json`.
+
+**Webhook** bodies use the telemetry envelope. `event` replaces `state`, so a receiver
+tells the two apart by whether `event` is present, and `timestamp` is when the event
+happened:
+
+```json
+{
+  "device_id": "a1b2c3d4",
+  "device_name": "Pixel 8",
+  "manufacturer": "Google",
+  "model": "Pixel 8",
+  "app_version": "0.54",
+  "android_version": "16",
+  "timestamp": 1792800000000,
+  "event": "notification",
+  "notification": {
+    "event_type": "posted",
+    "package": "com.whatsapp",
+    "app": "WhatsApp",
+    "key": "0|com.whatsapp|7|null|10123",
+    "posted_at": 1792800000000,
+    "title": "Anna",
+    "text": "Dinner at 7?"
+  }
+}
+```
+
+**Home Assistant** (mobile app integration) gets both of these for a posted notification:
+
+- a sensor per app, **"<app> notification"** (unique id `notification_<package>`, with
+  dots as underscores). Its state is the title (or the text if there is none, cut to
+  255 characters) and its attributes are `package`, `app`, `title`, `text`, `key` and
+  `posted_at`. It is created the first time that app posts something, so only picked
+  apps ever appear.
+- a `satellite_notification` **event**, which is what automations should trigger on: a
+  sensor set to the same text twice does not change, an event always fires. Its data
+  is `action` (`posted` or `removed`), `device_id`, `device_name`, `package`, `app`,
+  `key`, `posted_at`, `timestamp` and, for `posted`, `title` and `text`.
+
+```yaml
+trigger:
+  - platform: event
+    event_type: satellite_notification
+    event_data:
+      action: posted
+      package: com.whatsapp
+action:
+  - service: notify.notify
+    data:
+      message: "{{ trigger.event.data.title }}: {{ trigger.event.data.text }}"
+```
+
+A removal only fires the event: "last notification" does not stop being the last one
+when it is dismissed.
+
+Delivery follows the [recovery policy](#delivery-recovery): up to 5 attempts, none for
+anything older than 5 minutes, and a refusal such as `401` is final. Unlike telemetry,
+every notification is its own delivery, so they are sent one at a time, in order, and
+the queue keeps the newest 50 if the destination is unreachable for long. MQTT retries
+while the broker is unreachable. Over the Home Assistant API the sensor is updated first
+and the event fired last, so a retry cannot fire an event twice.
