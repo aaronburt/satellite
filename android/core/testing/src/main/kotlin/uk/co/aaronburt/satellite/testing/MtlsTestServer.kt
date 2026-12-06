@@ -109,13 +109,15 @@ class MtlsTestServer(private val httpStatus: Int? = null) : AutoCloseable {
             val next = input.read()
             if (next < 0) break
             data.write(next)
-            if (bodyStart < 0 && data.toString(Charsets.ISO_8859_1).endsWith("\r\n\r\n")) {
-                bodyStart = data.size()
-                contentLength = Regex("(?im)^content-length:\\s*(\\d+)")
-                    .find(data.toString(Charsets.ISO_8859_1))?.groupValues?.get(1)?.toInt() ?: 0
+            if (bodyStart < 0) {
+                val head = String(data.toByteArray(), Charsets.ISO_8859_1)
+                if (head.endsWith("\r\n\r\n")) {
+                    bodyStart = data.size()
+                    contentLength = CONTENT_LENGTH.find(head)?.groupValues?.get(1)?.toInt() ?: 0
+                }
             }
         }
-        return data.toString(Charsets.UTF_8.name())
+        return String(data.toByteArray(), Charsets.UTF_8)
     }
 
     /** The next connection: what it presented, or why the handshake failed. */
@@ -131,5 +133,6 @@ class MtlsTestServer(private val httpStatus: Int? = null) : AutoCloseable {
     private companion object {
         const val TIMEOUT_MILLIS = 10_000
         const val BACKLOG = 5
+        val CONTENT_LENGTH = Regex("(?im)^content-length:\\s*(\\d+)")
     }
 }
