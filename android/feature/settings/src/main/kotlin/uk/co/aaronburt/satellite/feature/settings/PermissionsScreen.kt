@@ -49,29 +49,27 @@ private data class RuntimePermission(
 private fun runtimePermissions(): List<RuntimePermission> = buildList {
     add(
         RuntimePermission(
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            R.string.settings_approximate_location,
-            R.string.permission_coarse_rationale,
-            R.string.settings_sensors,
-            maxSdk = Build.VERSION_CODES.S_V2,
-        ),
-    )
-    add(
-        RuntimePermission(
             Manifest.permission.ACCESS_FINE_LOCATION,
             R.string.settings_precise_location,
             R.string.permission_fine_rationale,
             R.string.settings_sensors,
-            maxSdk = Build.VERSION_CODES.S_V2,
         ),
     )
     add(
         RuntimePermission(
-            Manifest.permission.NEARBY_WIFI_DEVICES,
-            R.string.settings_nearby_wi_fi,
-            R.string.permission_wifi_rationale,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            R.string.settings_approximate_location,
+            R.string.permission_coarse_rationale,
             R.string.settings_sensors,
-            minSdk = Build.VERSION_CODES.TIRAMISU,
+        ),
+    )
+    add(
+        RuntimePermission(
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+            R.string.settings_background_location,
+            R.string.permission_background_rationale,
+            R.string.settings_sensors,
+            minSdk = Build.VERSION_CODES.Q,
         ),
     )
     add(
@@ -159,7 +157,7 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
                         PermissionRow(
                             item = item,
                             granted = granted[item.permission] == true,
-                            onGrant = { launcher.launch(arrayOf(item.permission)) },
+                            onGrant = { launcher.launch(requestFor(item.permission, granted)) },
                         )
                     }
                 }
@@ -198,6 +196,19 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * What to ask the system for. Android refuses background location until precise
+ * location is held, so that row first asks for the foreground pair.
+ */
+private fun requestFor(permission: String, granted: Map<String, Boolean>): Array<String> =
+    if (permission == Manifest.permission.ACCESS_BACKGROUND_LOCATION &&
+        granted[Manifest.permission.ACCESS_FINE_LOCATION] != true
+    ) {
+        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    } else {
+        arrayOf(permission)
+    }
 
 @Composable
 private fun PermissionRow(item: RuntimePermission, granted: Boolean, onGrant: () -> Unit) {

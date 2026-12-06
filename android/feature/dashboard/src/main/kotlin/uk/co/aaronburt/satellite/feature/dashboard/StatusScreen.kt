@@ -126,18 +126,17 @@ private fun StatusPill(state: StatusUiState) {
     val extended = LocalExtendedColors.current
     val scheme = MaterialTheme.colorScheme
 
-    val (container, content, label) = when {
-        !state.reportingEnabled ->
-            Triple(scheme.surfaceVariant, scheme.onSurfaceVariant, "Paused")
-        state.connectionState is ConnectionState.Connected ->
-            Triple(extended.successContainer, extended.onSuccessContainer, "Connected")
-        state.connectionState is ConnectionState.Error ->
-            Triple(scheme.errorContainer, scheme.onErrorContainer, "Error")
-        state.connectionState is ConnectionState.Connecting ->
-            Triple(scheme.primaryContainer, scheme.onPrimaryContainer, "Connecting")
-        else ->
-            Triple(scheme.surfaceVariant, scheme.onSurfaceVariant, "Not configured")
+    val kind = state.pillKind()
+    val (container, content) = when (kind) {
+        StatusPillKind.CONNECTED, StatusPillKind.REPORTING ->
+            extended.successContainer to extended.onSuccessContainer
+        StatusPillKind.ERROR -> scheme.errorContainer to scheme.onErrorContainer
+        StatusPillKind.CONNECTING, StatusPillKind.READY -> scheme.primaryContainer to scheme.onPrimaryContainer
+        StatusPillKind.PAUSED, StatusPillKind.DISCONNECTED, StatusPillKind.NOT_CONFIGURED ->
+            scheme.surfaceVariant to
+                scheme.onSurfaceVariant
     }
+    val label = kind.label
 
     Surface(color = container, shape = CircleShape) {
         Row(
@@ -320,7 +319,7 @@ private fun StatusUiState.statusLine(): String = when {
     transport == Transport.WEBHOOK -> "Webhook mode"
     transport == Transport.HOME_ASSISTANT -> "Home Assistant API mode"
     else -> when (val connection = connectionState) {
-        ConnectionState.Disconnected -> "Not configured"
+        ConnectionState.Disconnected -> if (configured) "Disconnected" else "Not configured"
         ConnectionState.Connecting -> "Connecting\u2026"
         is ConnectionState.Connected -> connection.broker
         is ConnectionState.Error -> connection.message

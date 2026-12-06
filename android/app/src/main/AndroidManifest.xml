@@ -10,8 +10,10 @@
            ACCESS_COARSE_LOCATION            - companion to precise location
                                                (required on Android 12+); only
                                                ever used to read the Wi-Fi SSID
-           ACCESS_FINE_LOCATION              - Wi-Fi SSID on Android 12 and below
-           NEARBY_WIFI_DEVICES               - Wi-Fi SSID on Android 13+
+           ACCESS_FINE_LOCATION              - Wi-Fi SSID (Android hides it
+                                               without location, on every version)
+           ACCESS_BACKGROUND_LOCATION        - Wi-Fi SSID while the app is not on
+                                               screen (Android 10+)
            READ_PHONE_STATE                  - carrier entity
            MODIFY_AUDIO_SETTINGS             - volume / microphone controls
            FOREGROUND_SERVICE(+SPECIAL_USE)  - persistent MQTT connection
@@ -19,16 +21,14 @@
            RECEIVE_BOOT_COMPLETED            - restart reporting after reboot -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Location is used solely to read the Wi-Fi SSID on Android 12 and below.
-         Android 12+ requires requesting coarse alongside fine; both are capped at
-         API 32 because Android 13+ uses NEARBY_WIFI_DEVICES instead. -->
-    <uses-permission
-        android:name="android.permission.ACCESS_COARSE_LOCATION"
-        android:maxSdkVersion="32" />
-    <uses-permission
-        android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <!-- Location is used solely to read the Wi-Fi SSID: Android redacts it to
+         "<unknown ssid>" unless the app holds precise location, Location is switched
+         on, and (from Android 10) the app is on screen or holds background location.
+         NEARBY_WIFI_DEVICES is not enough for this read, so it is not requested.
+         Android 12+ requires requesting coarse alongside fine. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
