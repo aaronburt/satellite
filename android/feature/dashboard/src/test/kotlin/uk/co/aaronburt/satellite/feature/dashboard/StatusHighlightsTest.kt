@@ -41,7 +41,13 @@ class StatusHighlightsTest {
 
     @Test
     fun `a Wi-Fi placeholder falls back to the network type`() {
-        listOf("disconnected", "permission_denied", "unavailable").forEach { placeholder ->
+        listOf(
+            "disconnected",
+            "permission_denied",
+            "location_off",
+            "background_location_needed",
+            "not_available",
+        ).forEach { placeholder ->
             val highlights = statusHighlights(
                 mapOf("wifi_ssid" to placeholder, "network_transport" to "cellular"),
             )

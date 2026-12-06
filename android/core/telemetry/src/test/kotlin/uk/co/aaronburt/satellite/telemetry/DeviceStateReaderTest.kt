@@ -1,6 +1,7 @@
 package uk.co.aaronburt.satellite.telemetry
 
 import android.Manifest
+import android.location.LocationManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -195,7 +196,7 @@ class DeviceStateReaderTest {
 
     @Test
     fun `Wi-Fi name is read with location permission, without the quotes`() {
-        shadowOf(context).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        grantFullLocation()
         onTransport(NetworkCapabilities.TRANSPORT_WIFI)
         setWifi("\"HomeNet\"")
 
@@ -203,29 +204,49 @@ class DeviceStateReaderTest {
     }
 
     @Test
-    fun `Wi-Fi name is read with the nearby devices permission`() {
+    fun `the nearby devices permission alone does not unlock the Wi-Fi name`() {
+        // Android still redacts the SSID for it, so it must not be treated as enough.
         shadowOf(context).grantPermissions(Manifest.permission.NEARBY_WIFI_DEVICES)
         onTransport(NetworkCapabilities.TRANSPORT_WIFI)
         setWifi("\"Cafe\"")
 
-        assertEquals("Cafe", read()["wifi_ssid"])
+        assertEquals("permission_denied", read()["wifi_ssid"])
     }
 
     @Test
-    fun `a redacted or empty Wi-Fi name is unavailable`() {
+    fun `Wi-Fi name says location is off when the device Location switch is off`() {
+        grantFullLocation()
+        shadowOf(context.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
+        onTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        setWifi("\"HomeNet\"")
+
+        assertEquals("location_off", read()["wifi_ssid"])
+    }
+
+    @Test
+    fun `a redacted Wi-Fi name asks for background location when only foreground location is granted`() {
         shadowOf(context).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        onTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        setWifi("<unknown ssid>")
+
+        assertEquals("background_location_needed", read()["wifi_ssid"])
+    }
+
+    @Test
+    fun `a redacted or empty Wi-Fi name is not available once every location grant is in place`() {
+        grantFullLocation()
         onTransport(NetworkCapabilities.TRANSPORT_WIFI)
 
         setWifi("<unknown ssid>")
-        assertEquals("unavailable", read()["wifi_ssid"])
+        assertEquals("not_available", read()["wifi_ssid"])
 
         setWifi("\"\"")
-        assertEquals("unavailable", read()["wifi_ssid"])
+        assertEquals("not_available", read()["wifi_ssid"])
     }
 
     @Test
     fun `leaving Wi-Fi clears the name even though WifiManager still has it`() {
-        shadowOf(context).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        grantFullLocation()
         onTransport(NetworkCapabilities.TRANSPORT_WIFI)
         setWifi("\"HomeNet\"")
         assertEquals("HomeNet", read()["wifi_ssid"])
@@ -241,9 +262,8 @@ class DeviceStateReaderTest {
 
     @Test
     fun `revoking the permission switches back to permission denied`() {
-        shadowOf(
-            context
-        ).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.READ_PHONE_STATE)
+        grantFullLocation()
+        shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE)
         onTransport(NetworkCapabilities.TRANSPORT_WIFI)
         setWifi("\"HomeNet\"")
         setCarrier("Vodafone UK")
@@ -265,7 +285,14 @@ class DeviceStateReaderTest {
         assertEquals("Vodafone UK", read()["carrier"])
 
         setCarrier("")
-        assertEquals("unavailable", read()["carrier"])
+        assertEquals("not_available", read()["carrier"])
+    }
+
+    private fun grantFullLocation() {
+        shadowOf(context).grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        )
     }
 
     private fun onTransport(transport: Int) {

@@ -88,7 +88,7 @@ Everything below needs no runtime permission and works on API 26+.
 | Location (lat/long, accuracy, speed, altitude, bearing) | `ACCESS_FINE_LOCATION` | `device_tracker` |
 | Background location | `ACCESS_BACKGROUND_LOCATION` | extra grant + Play policy |
 | Geocoded address | location + `Geocoder` | `sensor`, `enum` |
-| Wi-Fi SSID / BSSID | `ACCESS_FINE_LOCATION` (≤32) or `NEARBY_WIFI_DEVICES` (33+) | privacy-gated |
+| Wi-Fi SSID / BSSID | `ACCESS_FINE_LOCATION`, Location switch on, and `ACCESS_BACKGROUND_LOCATION` when read in the background | privacy-gated; `NEARBY_WIFI_DEVICES` is not enough for the SSID |
 | Cellular carrier / SIM / roaming | `READ_PHONE_STATE` | `sensor` |
 | Call state (idle/ringing/off-hook) | `READ_PHONE_STATE` | `sensor` |
 | Bluetooth enabled / paired / connected devices | `BLUETOOTH_CONNECT` (12+); scan needs `BLUETOOTH_SCAN` + location | `sensor` / `binary_sensor` |

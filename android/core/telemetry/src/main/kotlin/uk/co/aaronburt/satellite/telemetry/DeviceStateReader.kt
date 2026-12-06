@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -17,6 +18,7 @@ import android.os.StatFs
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -111,22 +113,27 @@ class DeviceStateReader @Inject constructor(
         readWifi(values, capabilities)
     }
 
-    @Suppress("InlinedApi")
     private fun readWifi(values: MutableMap<String, String>, capabilities: NetworkCapabilities?) {
         val onWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        val permitted = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
-            hasPermission(Manifest.permission.NEARBY_WIFI_DEVICES)
+        // Android redacts the SSID unless the app holds precise location (NEARBY_WIFI_DEVICES
+        // does not lift it), the Location switch is on, and the app is on screen or holds
+        // background location. The reporting service is not a location service, so for it
+        // the last one matters.
+        val permitted = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val locationEnabled = context.isLocationEnabled()
+        val backgroundAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
         // WifiManager.connectionInfo is deprecated but still the only one-off SSID read: on
         // Android 12+ the active network's WifiInfo is always redacted. The onWifi check above
         // keeps a stale value from being used.
         @Suppress("DEPRECATION")
-        val raw = if (onWifi && permitted) {
+        val raw = if (onWifi && permitted && locationEnabled) {
             context.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.ssid
         } else {
             null
         }
-        values["wifi_ssid"] = ConnectivityReadings.wifiSsid(onWifi, permitted, raw)
+        values["wifi_ssid"] = ConnectivityReadings.wifiSsid(onWifi, permitted, locationEnabled, backgroundAllowed, raw)
     }
 
     private fun readStorage(values: MutableMap<String, String>) {
@@ -165,3 +172,7 @@ class DeviceStateReader @Inject constructor(
         const val BATTERY_PLUGGED_DOCK = 8
     }
 }
+
+/** The device-wide Location switch; assumed on when the system will not say. */
+private fun Context.isLocationEnabled(): Boolean =
+    getSystemService(LocationManager::class.java)?.let(LocationManagerCompat::isLocationEnabled) ?: true

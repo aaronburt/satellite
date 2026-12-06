@@ -52,11 +52,19 @@ class StatusViewModel @Inject constructor(
         CoreState(deviceName, transport, connection, enabled, lastPublished)
     }
 
+    /** Whether the transport that is actually selected has its settings saved. */
     private val configured = combine(
+        settingsRepository.transport,
         settingsRepository.brokerSettings,
         settingsRepository.webhookSettings,
         settingsRepository.homeAssistantSettings,
-    ) { broker, webhook, homeAssistant -> broker != null || webhook != null || homeAssistant != null }
+    ) { transport, broker, webhook, homeAssistant ->
+        when (transport) {
+            Transport.MQTT -> broker != null
+            Transport.WEBHOOK -> webhook != null
+            Transport.HOME_ASSISTANT -> homeAssistant != null
+        }
+    }
 
     val uiState: StateFlow<StatusUiState> = combine(
         core,

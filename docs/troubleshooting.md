@@ -109,11 +109,19 @@ Home Assistant never shows a stale network name:
 | --- | --- |
 | `disconnected` | (Wi-Fi only) the phone is on mobile data, ethernet, or offline |
 | `permission_denied` | the permission is not granted or was revoked |
-| `unavailable` | permission granted, but Android/the OEM hid the value (or no SIM) |
+| `location_off` | permission granted, but the phone's Location switch is off |
+| `background_location_needed` | (Wi-Fi only) Android is hiding the name because the app is not allowed location "all the time" |
+| `not_available` | permission granted, but Android/the OEM hid the value (or no SIM) |
 
-Wi-Fi needs Precise location on Android 12 and below, or Nearby Wi-Fi devices on
-Android 13+. Some OEMs still report `<unknown ssid>` with permission granted
-(for example with location services switched off); that reads as `unavailable`.
+These never read `unavailable` or `unknown`, because Home Assistant reserves
+those two words for entities that are offline or have no value.
+
+Android hides the Wi-Fi network name from any app that lacks **Precise
+location** (Nearby Wi-Fi devices is not enough), on every Android version. It
+also needs the phone's **Location** switch on and, because Satellite reports
+while it is not on screen, **Location all the time** (Android 10+). Grant
+those in Satellite's Permissions screen, then pick "Allow all the time" on the
+page Android opens. The carrier sensor only needs Phone state.
 The Wi-Fi name is refreshed on each report, so a change shows up within one
 reporting interval.
 Some OEMs restrict microphone muting; an unsupported control is disabled in the

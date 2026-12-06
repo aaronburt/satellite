@@ -16,13 +16,17 @@ internal object EntityFormatter {
         "battery_temperature" -> "$raw \u00b0C"
         "uptime" -> formatDuration(raw.toLongOrNull())
         "storage_free" -> formatBytes(raw.toLongOrNull())
-        "wifi_ssid", "carrier" -> when (raw) {
-            ConnectivityReadings.DISCONNECTED -> "Not connected"
-            ConnectivityReadings.PERMISSION_DENIED -> "Permission needed"
-            ConnectivityReadings.UNAVAILABLE -> "Unavailable"
-            else -> raw
-        }
+        "wifi_ssid", "carrier" -> networkValue(raw)
         else -> raw.replaceFirstChar { it.uppercase() }
+    }
+
+    private fun networkValue(raw: String): String = when (raw) {
+        ConnectivityReadings.DISCONNECTED -> "Not connected"
+        ConnectivityReadings.PERMISSION_DENIED -> "Permission needed"
+        ConnectivityReadings.LOCATION_OFF -> "Turn on Location"
+        ConnectivityReadings.BACKGROUND_LOCATION_NEEDED -> "Allow location all the time"
+        ConnectivityReadings.NOT_AVAILABLE -> "Not available"
+        else -> raw
     }
 
     fun controlValue(key: String, volumePercent: Int?, microphoneMuted: Boolean?): String = when (key) {

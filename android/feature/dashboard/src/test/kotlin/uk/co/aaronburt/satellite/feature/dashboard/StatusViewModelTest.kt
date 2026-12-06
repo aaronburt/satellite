@@ -21,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
@@ -129,12 +130,25 @@ class StatusViewModelTest {
     }
 
     @Test
-    fun `not configured without a broker or a webhook`() = runTest {
+    fun `configured follows the transport that is selected`() = runTest {
         settings.brokerState.value = null
         val vm = viewModel()
         assertFalse(vm.uiState.value.configured)
 
+        // Settings saved for another transport do not make the selected one configured.
         settings.webhookState.value = WebhookSettings("https://ha.local/hook")
+        runCurrent()
+        assertFalse(vm.uiState.value.configured)
+
+        settings.transportState.value = Transport.WEBHOOK
+        runCurrent()
+        assertTrue(vm.uiState.value.configured)
+
+        settings.transportState.value = Transport.HOME_ASSISTANT
+        runCurrent()
+        assertFalse(vm.uiState.value.configured)
+
+        settings.homeAssistantState.value = HomeAssistantSettings("https://ha.local:8123", "token")
         runCurrent()
         assertTrue(vm.uiState.value.configured)
     }

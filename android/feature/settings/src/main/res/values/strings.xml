@@ -104,12 +104,12 @@
     <string name="settings_home_assistant">Home Assistant</string>
     <string name="settings_webhook">Webhook</string>
     <string name="settings_approximate_location">Approximate location</string>
-    <string name="permission_coarse_rationale">Requested with precise location on Android 12+; only used to read the Wi-Fi network name</string>
+    <string name="permission_coarse_rationale">Requested together with precise location; only used to read the Wi-Fi network name</string>
     <string name="settings_sensors">Sensors</string>
     <string name="settings_precise_location">Precise location</string>
-    <string name="permission_fine_rationale">Reads the connected Wi-Fi network name on Android 12 and below; without it the Wi-Fi sensor reports permission_denied</string>
-    <string name="settings_nearby_wi_fi">Nearby Wi-Fi</string>
-    <string name="permission_wifi_rationale">Reads the connected Wi-Fi network name; without it the Wi-Fi sensor reports permission_denied</string>
+    <string name="permission_fine_rationale">Android hides the Wi-Fi network name from apps without it, so the Wi-Fi sensor reports permission_denied. Location must also be switched on for the device</string>
+    <string name="settings_background_location">Location all the time</string>
+    <string name="permission_background_rationale">Lets the Wi-Fi network name be read while the app is closed. Choose \"Allow all the time\" in the screen that opens; without it the Wi-Fi sensor reports background_location_needed</string>
     <string name="settings_phone_state">Phone state</string>
     <string name="permission_phone_rationale">Reports the mobile carrier; without it the carrier sensor reports permission_denied</string>
     <string name="settings_notifications">Notifications</string>
