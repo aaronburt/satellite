@@ -245,12 +245,14 @@ class DataStoreSettingsRepositoryTest {
         repo.setNotificationAppSelected("com.example.chat", true)
 
         repo.saveNotificationApps(setOf("com.example.a", "com.example.b"))
+        // reopen() closes the store behind `repo`, so carry on with the reopened one.
+        val reopened = reopen()
         assertEquals(
             NotificationSettings(true, setOf("com.example.a", "com.example.b")),
-            reopen().notificationSettings.first(),
+            reopened.notificationSettings.first(),
         )
 
-        repo.saveNotificationApps(emptySet())
+        reopened.saveNotificationApps(emptySet())
         assertEquals(NotificationSettings(true, emptySet()), reopen().notificationSettings.first())
     }
 
