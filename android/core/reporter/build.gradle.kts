@@ -28,12 +28,14 @@ dependencies {
     implementation(project(":core:tls"))
     implementation(project(":core:discovery"))
     implementation(project(":core:telemetry"))
+    implementation(project(":core:findphone"))
     implementation(project(":core:update"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.javax.inject)
     implementation(libs.hilt.android)
+    implementation(libs.okhttp)
 
     testImplementation(project(":core:testing"))
     testImplementation(libs.junit)

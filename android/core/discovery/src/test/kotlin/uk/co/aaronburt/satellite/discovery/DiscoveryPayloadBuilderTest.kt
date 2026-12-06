@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uk.co.aaronburt.satellite.model.LocateResult
 
 class DiscoveryPayloadBuilderTest {
 
@@ -153,5 +154,88 @@ class DiscoveryPayloadBuilderTest {
 
         assertEquals(1, components.getJSONObject(EntityCatalog.CONTROL_REFRESH).length())
         assertEquals(1, components.getJSONObject(EntityCatalog.REFRESH_RESULT).length())
+    }
+
+    // --- find my phone ---
+
+    private fun componentsWith(vararg controls: String) = JSONObject(
+        DiscoveryPayloadBuilder.build(
+            deviceId = "abcd1234",
+            deviceName = "Satellite-1A2B",
+            manufacturer = "Google",
+            model = "Pixel 8",
+            appVersion = "0.1.0",
+            androidVersion = "16",
+            enabledControls = controls.toSet(),
+        ),
+    ).getJSONObject("components")
+
+    @Test
+    fun `find my phone and locate phone are not exposed until enabled`() {
+        val components = json.getJSONObject("components")
+
+        listOf(
+            EntityCatalog.CONTROL_FIND_PHONE,
+            EntityCatalog.CONTROL_LOCATE,
+            EntityCatalog.LOCATION,
+            EntityCatalog.LOCATE_RESULT,
+        ).forEach { assertFalse("$it must be opt-in", components.has(it)) }
+    }
+
+    @Test
+    fun `find my phone is a switch with a state topic and a ring command topic`() {
+        val ring = componentsWith(EntityCatalog.CONTROL_FIND_PHONE).getJSONObject(EntityCatalog.CONTROL_FIND_PHONE)
+
+        assertEquals("switch", ring.getString("platform"))
+        assertEquals("satellite/abcd1234/cmd/ring", ring.getString("command_topic"))
+        assertEquals("satellite/abcd1234/state/find_phone", ring.getString("state_topic"))
+    }
+
+    @Test
+    fun `locate phone is a button, which must not have a state topic`() {
+        val components = componentsWith(EntityCatalog.CONTROL_LOCATE)
+        val button = components.getJSONObject(EntityCatalog.CONTROL_LOCATE)
+
+        assertEquals("button", button.getString("platform"))
+        assertEquals("satellite/abcd1234/cmd/locate", button.getString("command_topic"))
+        assertFalse(button.has("state_topic"))
+    }
+
+    @Test
+    fun `locate phone brings a tracker that reads its position from json attributes and no state topic`() {
+        val components = componentsWith(EntityCatalog.CONTROL_LOCATE)
+        val tracker = components.getJSONObject(EntityCatalog.LOCATION)
+
+        assertEquals("device_tracker", tracker.getString("platform"))
+        assertEquals("satellite/abcd1234/state/location", tracker.getString("json_attributes_topic"))
+        assertFalse("the state topic is deprecated for trackers", tracker.has("state_topic"))
+        assertEquals("abcd1234_location", tracker.getString("unique_id"))
+    }
+
+    @Test
+    fun `the locate result sensor lists exactly the outcomes the app can report`() {
+        val sensor = componentsWith(EntityCatalog.CONTROL_LOCATE).getJSONObject(EntityCatalog.LOCATE_RESULT)
+
+        val options = List(sensor.getJSONArray("options").length()) { sensor.getJSONArray("options").getString(it) }
+        assertEquals(LocateResult.wireValues, options)
+        assertEquals("enum", sensor.getString("device_class"))
+    }
+
+    @Test
+    fun `the tracker and result sensor follow the locate control, not the ring switch`() {
+        val ringOnly = componentsWith(EntityCatalog.CONTROL_FIND_PHONE)
+
+        assertFalse(ringOnly.has(EntityCatalog.LOCATION))
+        assertFalse(ringOnly.has(EntityCatalog.LOCATE_RESULT))
+        assertFalse(ringOnly.has(EntityCatalog.CONTROL_LOCATE))
+    }
+
+    @Test
+    fun `an entity published as json attributes is never given a state topic`() {
+        EntityCatalog.all.filter { it.jsonAttributes }.forEach { spec ->
+            val component = componentsWith(spec.requires!!).getJSONObject(spec.key)
+            assertFalse(component.has("state_topic"))
+            assertTrue(component.has("json_attributes_topic"))
+        }
     }
 }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockWebServer
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,13 +20,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_FIND_PHONE
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCATE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.LocateFailure
+import uk.co.aaronburt.satellite.model.LocateResult
+import uk.co.aaronburt.satellite.model.LocationFix
 import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeHomeAssistant
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.TestDispatchers
@@ -41,6 +48,8 @@ class HomeAssistantReporterTest {
     private val status = ReporterStatus()
     private val server = MockWebServer()
     private val home = FakeHomeAssistant()
+    private val findPhone = FakeFindPhone()
+    private val connector = FakePushConnector()
 
     /** Statuses to answer the next `update_sensor_states` calls with, instead of the model's answer. */
     private val updateFailures = mutableListOf<Int>()
@@ -70,11 +79,13 @@ class HomeAssistantReporterTest {
         telemetry = DeviceStateReader(context, audio),
         status = status,
         dispatchers = TestDispatchers(StandardTestDispatcher(testScheduler)),
+        commandRouter = CommandRouter(settings, audio, findPhone),
         context = context,
         appScope = backgroundScope,
     ).also { r ->
         r.jitter = { 0.0 } // delays are exactly half the backoff: 1s, 2s, 4s, 8s
         r.clock = { testScheduler.currentTime + EPOCH }
+        r.pushConnector = connector
     }
 
     private fun updates() = home.webhookCalls("update_sensor_states")
@@ -414,5 +425,233 @@ class HomeAssistantReporterTest {
 
     private companion object {
         const val EPOCH = 1_700_000_000_000L
+    }
+
+    // --- find my phone, through Home Assistant's local push channel ---
+
+    private val position = LocationFix(
+        latitude = 51.5007,
+        longitude = -0.1246,
+        accuracyMeters = 5f,
+        timeMillis = 1_700_000_000_000,
+        provider = "gps",
+    )
+
+    /** A registered phone with the push channel wanted, and the websocket open and subscribed. */
+    private suspend fun TestScope.listening(vararg controls: String): FakePushConnection {
+        settings.controlsState.value = controls.toSet()
+        val reporter = reporter()
+        reporter.refresh() // registers the phone
+        reporter.start()
+        settle()
+        val connection = connector.connections.single()
+        connection.say(FakePushConnection.AUTH_REQUIRED)
+        connection.say(FakePushConnection.AUTH_OK)
+        connection.say(FakePushConnection.SUBSCRIBED)
+        settle()
+        return connection
+    }
+
+    @Test
+    fun `no connection is held open while neither control is switched on`() = runTest {
+        val reporter = reporter()
+        reporter.refresh()
+
+        reporter.start()
+        settle()
+
+        assertTrue(connector.urls.isEmpty())
+    }
+
+    @Test
+    fun `switching a control on opens the channel, and switching them all off closes it`() = runTest {
+        val reporter = reporter()
+        reporter.refresh()
+        reporter.start()
+        settle()
+
+        settings.setControlEnabled(CONTROL_FIND_PHONE, true)
+        settle()
+        val connection = connector.connections.single()
+        assertFalse(connection.closed)
+
+        settings.setControlEnabled(CONTROL_FIND_PHONE, false)
+        settle()
+        assertTrue(connection.closed)
+    }
+
+    @Test
+    fun `a control that does not use the channel does not open it`() = runTest {
+        val reporter = reporter()
+        reporter.refresh()
+
+        settings.setControlEnabled(CONTROL_VOLUME, true)
+        reporter.start()
+        settle()
+
+        assertTrue(connector.urls.isEmpty())
+    }
+
+    @Test
+    fun `the channel opens as soon as the phone has registered, having had nothing to subscribe with before`() =
+        runTest {
+            settings.controlsState.value = setOf(CONTROL_FIND_PHONE)
+            assertEquals(null, settings.homeAssistantRegistrationState.value)
+
+            reporter().start()
+            settle()
+
+            assertEquals(device().webhookId, settings.homeAssistantRegistrationState.value!!.webhookId)
+            assertEquals(1, connector.connections.size)
+        }
+
+    @Test
+    fun `it connects to the instance's websocket and signs in with the token and this phone's webhook`() = runTest {
+        val connection = listening(CONTROL_FIND_PHONE)
+
+        val expected = HomeAssistantPush.websocketUrl(server.url("/").toString())
+        assertEquals(expected, connector.urls.single())
+        assertEquals("llat", JSONObject(connection.sent[0]).getString("access_token"))
+        assertEquals(device().webhookId, JSONObject(connection.sent[1]).getString("webhook_id"))
+    }
+
+    @Test
+    fun `it uses the certificate settings the other calls use`() = runTest {
+        listening(CONTROL_FIND_PHONE)
+
+        assertEquals(TlsSettings.NONE, connector.tlsSettings.single())
+    }
+
+    @Test
+    fun `a ring push starts the alarm and a stop push ends it`() = runTest {
+        val connection = listening(CONTROL_FIND_PHONE)
+
+        connection.say(FakePushConnection.push("ring_phone"))
+        settle()
+        assertEquals(1, findPhone.startCount)
+        assertTrue(findPhone.ringing.value)
+
+        connection.say(FakePushConnection.push("stop_ringing"))
+        settle()
+        assertFalse(findPhone.ringing.value)
+    }
+
+    @Test
+    fun `each push is confirmed to Home Assistant`() = runTest {
+        val connection = listening(CONTROL_FIND_PHONE)
+
+        connection.say(FakePushConnection.push("ring_phone", confirmId = "abc"))
+        settle()
+
+        assertTrue(connection.sent.any { JSONObject(it).optString("confirm_id") == "abc" })
+    }
+
+    @Test
+    fun `a push for a control that is off does nothing`() = runTest {
+        val connection = listening(CONTROL_LOCATE)
+
+        connection.say(FakePushConnection.push("ring_phone"))
+        settle()
+
+        assertEquals(0, findPhone.startCount)
+    }
+
+    @Test
+    fun `an ordinary notification does nothing`() = runTest {
+        val connection = listening(CONTROL_FIND_PHONE, CONTROL_LOCATE)
+
+        connection.say(FakePushConnection.push("Dinner is ready"))
+        settle()
+
+        assertEquals(0, findPhone.startCount)
+        assertEquals(0, findPhone.locateCount)
+    }
+
+    @Test
+    fun `a location request reports the position through the update_location webhook`() = runTest {
+        findPhone.onLocate = { LocateResult.Found(position) }
+        val connection = listening(CONTROL_LOCATE)
+
+        connection.say(FakePushConnection.push("request_location_update"))
+        settle()
+
+        val data = device().locations.single()
+        assertEquals(51.5007, data.getJSONArray("gps").getDouble(0), 0.0)
+        assertEquals(-0.1246, data.getJSONArray("gps").getDouble(1), 0.0)
+        assertEquals(5.0, data.getDouble("gps_accuracy"), 0.0)
+    }
+
+    @Test
+    fun `a location request that fails fires an event saying why`() = runTest {
+        findPhone.onLocate = { LocateResult.Failed(LocateFailure.LOCATION_OFF) }
+        val connection = listening(CONTROL_LOCATE)
+
+        connection.say(FakePushConnection.push("request_location_update"))
+        settle()
+
+        assertTrue(device().locations.isEmpty())
+        val event = device().events.single()
+        assertEquals("satellite_locate_failed", event.getString("event_type"))
+        assertEquals("location_off", event.getJSONObject("event_data").getString("reason"))
+    }
+
+    @Test
+    fun `a location request is not asked for while that control is off`() = runTest {
+        val connection = listening(CONTROL_FIND_PHONE)
+
+        connection.say(FakePushConnection.push("request_location_update"))
+        settle()
+
+        assertEquals(0, findPhone.locateCount)
+        assertTrue(device().locations.isEmpty())
+    }
+
+    @Test
+    fun `a slow location search does not hold up stopping the alarm`() = runTest {
+        val finish = kotlinx.coroutines.CompletableDeferred<LocateResult>()
+        findPhone.onLocate = { finish.await() }
+        val connection = listening(CONTROL_FIND_PHONE, CONTROL_LOCATE)
+        connection.say(FakePushConnection.push("ring_phone"))
+        connection.say(FakePushConnection.push("request_location_update"))
+        connection.say(FakePushConnection.push("stop_ringing"))
+        settle()
+
+        assertFalse("the stop was not stuck behind the search", findPhone.ringing.value)
+        finish.complete(LocateResult.Found(position))
+        settle()
+        assertEquals(1, device().locations.size)
+    }
+
+    @Test
+    fun `when the connection drops it reconnects`() = runTest {
+        val connection = listening(CONTROL_FIND_PHONE)
+
+        connection.hangUp()
+        settle(3_000)
+
+        assertEquals(2, connector.connections.size)
+    }
+
+    @Test
+    fun `stopping the reporter closes the channel`() = runTest {
+        settings.controlsState.value = setOf(CONTROL_FIND_PHONE)
+        val reporter = reporter()
+        reporter.refresh()
+        reporter.start()
+        settle()
+        val connection = connector.connections.single()
+
+        reporter.stop()
+        settle()
+
+        assertTrue(connection.closed)
+    }
+
+    @Test
+    fun `the registration tells Home Assistant to expect a push channel`() = runTest {
+        reporter().refresh()
+
+        val app = home.calls.first { it.path == "/api/mobile_app/registrations" }.json!!.getJSONObject("app_data")
+        assertTrue(app.getBoolean("push_websocket_channel"))
     }
 }

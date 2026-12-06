@@ -1,8 +1,10 @@
 package uk.co.aaronburt.satellite.discovery
 
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import uk.co.aaronburt.satellite.model.LocationFix
 
 /**
  * The payloads and replies of Home Assistant's mobile app integration, the "Native
@@ -66,6 +68,9 @@ object HomeAssistantMobileApp {
         put("os_name", "Android")
         put("os_version", info.osVersion)
         put("supports_encryption", false)
+        // Tells Home Assistant this phone listens for pushed commands over its websocket (local push),
+        // which is what makes it show up as a `notify` target. Without it nothing can be sent to the phone.
+        put("app_data", appData())
     }.toString()
 
     /** Refreshes the device's name and versions after the app or the device name changed. */
@@ -77,6 +82,46 @@ object HomeAssistantMobileApp {
             put("manufacturer", info.manufacturer)
             put("model", info.model)
             put("os_version", info.osVersion)
+            // A registration made before local push existed learns about it here.
+            put("app_data", appData())
+        },
+    )
+
+    /** The `event_type` fired when a requested location could not be read, so an automation can notice. */
+    const val LOCATE_FAILED_EVENT = "satellite_locate_failed"
+
+    /** Fires [LOCATE_FAILED_EVENT]; [reason] is the `locate_result` value (`permission_denied`, …). */
+    fun locateFailedEventBody(info: DeviceInfo, reason: String): String = webhook(
+        "fire_event",
+        JSONObject().apply {
+            put("event_type", LOCATE_FAILED_EVENT)
+            put(
+                "event_data",
+                JSONObject().apply {
+                    put("device_id", info.deviceId)
+                    put("device_name", info.deviceName)
+                    put("reason", reason)
+                },
+            )
+        },
+    )
+
+    private fun appData() = JSONObject().put("push_websocket_channel", true)
+
+    /**
+     * Where the phone is, for the device tracker Home Assistant keeps for it. Home Assistant wants
+     * whole numbers for speed and bearing and refuses negative ones, and an accuracy whenever there is a
+     * position: a fix without one is reported as unknown (0 would claim a perfect position).
+     */
+    fun updateLocationBody(fix: LocationFix): String = webhook(
+        "update_location",
+        JSONObject().apply {
+            put("gps", JSONArray().put(fix.latitude).put(fix.longitude))
+            put("gps_accuracy", (fix.accuracyMeters ?: UNKNOWN_ACCURACY_METERS).coerceAtLeast(0f).toDouble())
+            fix.altitudeMeters?.let { put("altitude", it) }
+            fix.verticalAccuracyMeters?.takeIf { it >= 0f }?.let { put("vertical_accuracy", it.roundToInt()) }
+            fix.speedMetersPerSecond?.takeIf { it >= 0f }?.let { put("speed", it.roundToInt()) }
+            fix.bearingDegrees?.takeIf { it >= 0f }?.let { put("course", it.roundToInt()) }
         },
     )
 
@@ -197,5 +242,6 @@ object HomeAssistantMobileApp {
     private const val ENUM = "enum"
     private const val NOT_REGISTERED = "not_registered"
     private const val MAX_STATE_LENGTH = 255
+    private const val UNKNOWN_ACCURACY_METERS = 100_000f
     private const val MAX_EXACT_INTEGER = 9.0e15
 }

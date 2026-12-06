@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -17,8 +18,10 @@ import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.discovery.DiscoveryPayloadBuilder
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
+import uk.co.aaronburt.satellite.discovery.LocationPayload
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.LocateResult
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.mqtt.MqttClient
@@ -58,6 +61,7 @@ class SatelliteReporter @Inject constructor(
     private var modeJob: Job? = null
     private var controlsJob: Job? = null
     private var updateJob: Job? = null
+    private var ringJob: Job? = null
 
     /** Held while a Home Assistant refresh request runs, so repeats cannot pile up. */
     private val refreshGate = Mutex()
@@ -105,6 +109,13 @@ class SatelliteReporter @Inject constructor(
             }
         }
 
+        // Stopping the alarm from the phone's notification must reach Home Assistant, not wait for the next interval.
+        ringJob = appScope.launch {
+            commandRouter.ringing.drop(1).collect {
+                if (client.connectionState.value is ConnectionState.Connected) publishStates()
+            }
+        }
+
         controlsJob = appScope.launch {
             var previous: Set<String>? = null
             settingsRepository.enabledControls.collect { enabled ->
@@ -139,6 +150,8 @@ class SatelliteReporter @Inject constructor(
     fun stop() {
         updateJob?.cancel()
         updateJob = null
+        ringJob?.cancel()
+        ringJob = null
         observerJob?.cancel()
         observerJob = null
         periodicJob?.cancel()
@@ -194,6 +207,26 @@ class SatelliteReporter @Inject constructor(
         }
     }
 
+    /**
+     * Serves the Home Assistant "Locate phone" button: finds the phone, then publishes what came of it.
+     * The position goes to the tracker's attributes topic (retained, so Home Assistant has the last known
+     * position after it restarts) and the outcome to the result sensor. Nothing is read or published unless
+     * the control is on, and a search the user switched off while it ran is dropped.
+     */
+    private suspend fun locateFromCommand(topics: Topics) {
+        val result = commandRouter.locate() ?: return // a search is already running and will answer
+        if (EntityCatalog.CONTROL_LOCATE !in settingsRepository.enabledControls.first()) return
+        if (result is LocateResult.Found) {
+            client.publish(
+                topics.state(EntityCatalog.LOCATION),
+                LocationPayload.mqtt(result.fix),
+                qos = 1,
+                retain = true
+            )
+        }
+        client.publish(topics.state(EntityCatalog.LOCATE_RESULT), result.wire, qos = 1, retain = true)
+    }
+
     private enum class RefreshOutcome(val payload: String) {
         OK("ok"),
         PARTIAL("partial"),
@@ -219,10 +252,10 @@ class SatelliteReporter @Inject constructor(
             appScope.launch {
                 val accepted = commandRouter.handle(message.topic, message.payload, topics)
                 if (!accepted) return@launch
-                if (CommandParser.parse(message.topic, message.payload, topics) == SatelliteCommand.RefreshDiscovery) {
-                    refreshFromCommand(topics)
-                } else {
-                    publishStates()
+                when (CommandParser.parse(message.topic, message.payload, topics)) {
+                    SatelliteCommand.RefreshDiscovery -> refreshFromCommand(topics)
+                    SatelliteCommand.Locate -> locateFromCommand(topics)
+                    else -> publishStates()
                 }
             }
         }
@@ -295,7 +328,8 @@ class SatelliteReporter @Inject constructor(
     private suspend fun publishStates(): Boolean {
         val topics = Topics(settingsRepository.deviceId())
         val activeKeys = EntityCatalog.activeKeys(settingsRepository.enabledControls.first())
-        val states = runCatching { telemetry.read() + updateStates.read() }.getOrDefault(emptyMap())
+        val states = runCatching { telemetry.read() + updateStates.read() + ringingState() }
+            .getOrDefault(emptyMap())
             .filterKeys { it in activeKeys }
         if (states.isEmpty()) return false
 
@@ -312,6 +346,10 @@ class SatelliteReporter @Inject constructor(
         if (allPublished) status.markPublished()
         return allPublished
     }
+
+    /** The state of the "Find my phone" switch; only published while the control is on. */
+    private fun ringingState() =
+        mapOf(EntityCatalog.CONTROL_FIND_PHONE to if (commandRouter.ringing.value) "ON" else "OFF")
 
     companion object {
         const val DISCOVERY_EXPIRY_SECONDS = 7 * 24 * 60 * 60L

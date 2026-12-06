@@ -19,7 +19,8 @@ connection supports mutual TLS (a client certificate and a private CA).
 3. For MQTT, enter the broker host, port, credentials, and TLS choice. Configure
    Home Assistant's MQTT integration to use the same broker. For a webhook,
    enter its URL and optional bearer token. For Home Assistant, enter its URL
-   and a long-lived access token (this sends sensors only; controls need MQTT).
+   and a long-lived access token (this sends sensors only; controls need MQTT, except
+   Find my phone, which also works here).
    To require a client certificate, import a `.p12` / `.pfx` file (or choose one
    already installed on the device) and, if your
    server uses a private CA, its certificate under Mutual TLS.
@@ -29,7 +30,12 @@ connection supports mutual TLS (a client certificate and a private CA).
 5. Grant the permissions needed for the readings you want. In Entities, explicitly
    enable supported media-volume or microphone-mute controls if needed; controls
    are disabled by default.
-6. Optional: forward notifications from apps you pick, under Settings >
+6. Optional: **Find my phone**. Enable *Find my phone* and *Locate phone* in Entities
+   to ring the phone and ask where it is from Home Assistant, over MQTT or the Home
+   Assistant transport. Locating needs precise and "all the time" location, and
+   Do Not Disturb access lets the alarm override Do Not Disturb. See
+   [Find my phone](../docs/mqtt-and-webhooks.md#find-my-phone-android).
+7. Optional: forward notifications from apps you pick, under Settings >
    Notification forwarding. It needs Notification access, which the Permissions tab
    links to, and is off until you turn it on. See
    [Notification forwarding](../docs/mqtt-and-webhooks.md#notification-forwarding-android).

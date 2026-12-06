@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.model.ConnectionState
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
@@ -27,6 +28,7 @@ import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeHomeAssistant
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
@@ -43,6 +45,7 @@ class ReporterCoordinatorTest {
     private val context = RuntimeEnvironment.getApplication()
     private val client = FakeMqttClient()
     private val status = ReporterStatus()
+    private val findPhone = FakeFindPhone()
     private val server = MockWebServer()
     private val topics = Topics(DEVICE_ID)
     private lateinit var settings: FakeSettingsRepository
@@ -72,7 +75,7 @@ class ReporterCoordinatorTest {
                 client,
                 settings,
                 telemetry,
-                CommandRouter(settings, audio),
+                CommandRouter(settings, audio, findPhone),
                 audio,
                 status,
                 context,
@@ -91,11 +94,13 @@ class ReporterCoordinatorTest {
                 telemetry,
                 status,
                 TestDispatchers(StandardTestDispatcher(testScheduler)),
+                CommandRouter(settings, audio, findPhone),
                 context,
                 backgroundScope,
             ),
             connectionManager = MqttConnectionManager(client, settings, backgroundScope),
             status = status,
+            findPhone = findPhone,
             appScope = backgroundScope,
         )
     }
@@ -299,5 +304,59 @@ class ReporterCoordinatorTest {
         } finally {
             ha.close()
         }
+    }
+
+    // --- the alarm follows its control and the master switch ---
+
+    @Test
+    fun `switching the find my phone control off silences the alarm`() = runTest {
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_FIND_PHONE)
+        coordinator().start()
+        settle()
+        findPhone.startRinging()
+
+        settings.setControlEnabled(EntityCatalog.CONTROL_FIND_PHONE, false)
+        settle()
+
+        assertFalse(findPhone.ringing.value)
+    }
+
+    @Test
+    fun `other controls do not silence the alarm`() = runTest {
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_FIND_PHONE)
+        coordinator().start()
+        settle()
+        findPhone.startRinging()
+
+        settings.setControlEnabled(EntityCatalog.CONTROL_VOLUME, true)
+        settle()
+
+        assertTrue(findPhone.ringing.value)
+    }
+
+    @Test
+    fun `turning reporting off silences the alarm`() = runTest {
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_FIND_PHONE)
+        coordinator().start()
+        settle()
+        findPhone.startRinging()
+
+        settings.saveReportingEnabled(false)
+        settle()
+
+        assertFalse(findPhone.ringing.value)
+    }
+
+    @Test
+    fun `changing transport does not interrupt the alarm`() = runTest {
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_FIND_PHONE)
+        coordinator().start()
+        settle()
+        findPhone.startRinging()
+
+        settings.saveTransport(Transport.WEBHOOK)
+        settle()
+
+        assertTrue(findPhone.ringing.value)
     }
 }

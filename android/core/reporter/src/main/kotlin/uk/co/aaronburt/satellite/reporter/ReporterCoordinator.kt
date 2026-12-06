@@ -5,10 +5,14 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
+import uk.co.aaronburt.satellite.discovery.EntityCatalog
+import uk.co.aaronburt.satellite.findphone.FindPhone
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 
@@ -29,13 +33,24 @@ class ReporterCoordinator @Inject constructor(
     private val homeAssistantReporter: HomeAssistantReporter,
     private val connectionManager: MqttConnectionManager,
     private val status: ReporterStatus,
+    private val findPhone: FindPhone,
     @ApplicationScope private val appScope: CoroutineScope
 ) {
 
     private var job: Job? = null
+    private var ringGuardJob: Job? = null
 
     fun start() {
         if (job?.isActive == true) return
+
+        // The alarm belongs to the "Find my phone" control: switching that off silences it, whichever
+        // transport was ringing it.
+        ringGuardJob = appScope.launch {
+            settingsRepository.enabledControls
+                .map { EntityCatalog.CONTROL_FIND_PHONE in it }
+                .distinctUntilChanged()
+                .collect { enabled -> if (!enabled) findPhone.stopRinging() }
+        }
 
         job = appScope.launch {
             combine(
@@ -49,6 +64,8 @@ class ReporterCoordinator @Inject constructor(
     fun stop() {
         job?.cancel()
         job = null
+        ringGuardJob?.cancel()
+        ringGuardJob = null
         stopAll()
     }
 
@@ -94,6 +111,7 @@ class ReporterCoordinator @Inject constructor(
     }
 
     private fun stopAll() {
+        findPhone.stopRinging()
         mqttReporter.stop()
         webhookReporter.stop()
         homeAssistantReporter.stop()

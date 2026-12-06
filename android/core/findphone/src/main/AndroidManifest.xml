@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Lets "Find my phone" switch Do Not Disturb off while it rings. The user still has to grant it
+         in system settings; without it the alarm rings at full volume but Do Not Disturb can mute it. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+</manifest>

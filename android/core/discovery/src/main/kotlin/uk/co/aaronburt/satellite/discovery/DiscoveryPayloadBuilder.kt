@@ -80,8 +80,12 @@ object DiscoveryPayloadBuilder {
             put("platform", spec.platform)
             put("unique_id", "${deviceId}_${spec.key}")
             put("name", spec.name)
-            // Home Assistant rejects a state topic on a button.
-            if (spec.command?.kind != CommandSpec.Kind.PRESS) put("state_topic", topics.state(spec.key))
+            when {
+                // A tracker's position arrives as a JSON object of attributes, not as a state.
+                spec.jsonAttributes -> put("json_attributes_topic", topics.state(spec.key))
+                // Home Assistant rejects a state topic on a button.
+                spec.command?.kind != CommandSpec.Kind.PRESS -> put("state_topic", topics.state(spec.key))
+            }
             spec.command?.let { put("command_topic", topics.command(it.action)) }
             spec.deviceClass?.let { put("device_class", it) }
             spec.unit?.let { put("unit_of_measurement", it) }

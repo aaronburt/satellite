@@ -19,6 +19,8 @@
            FOREGROUND_SERVICE(+SPECIAL_USE)  - persistent MQTT connection
            POST_NOTIFICATIONS                - foreground-service notification
            RECEIVE_BOOT_COMPLETED            - restart reporting after reboot
+         ACCESS_NOTIFICATION_POLICY        - declared by :core:findphone: lets "Find my phone"
+                                             lift Do Not Disturb while it rings (user-granted)
          Notification forwarding needs no manifest permission: the user grants "Notification
          access" in system settings, which binds SatelliteNotificationListener below. Listing
          the apps to choose from uses <queries> (launchable apps only) instead of
@@ -88,6 +90,16 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- The Stop button of the "Find my phone" notification. Not exported: the notification's
+             PendingIntent is addressed to this app only. -->
+        <receiver
+            android:name=".service.StopRingingReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="uk.co.aaronburt.satellite.action.STOP_RINGING" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".service.BootReceiver"

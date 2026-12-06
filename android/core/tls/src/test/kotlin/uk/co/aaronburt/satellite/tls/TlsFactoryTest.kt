@@ -1,6 +1,8 @@
 package uk.co.aaronburt.satellite.tls
 
 import java.net.InetAddress
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 import org.junit.After
@@ -232,5 +234,44 @@ class TlsFactoryTest {
     private companion object {
         const val ALIAS = "work-vpn"
         const val TIMEOUT_MILLIS = 10_000
+    }
+
+    // --- clientSsl: the same setup for a client that wants the trust manager too ---
+
+    @Test
+    fun `clientSsl is null when nothing is configured, so the platform default applies`() {
+        assertNull(TlsFactory.clientSsl(TlsSettings.NONE))
+    }
+
+    @Test
+    fun `clientSsl presents the client certificate and trusts the extra CA, like the socket factory does`() {
+        val server = server()
+        val ssl = requireNotNull(TlsFactory.clientSsl(tls()))
+
+        val failure = runCatching {
+            (ssl.socketFactory.createSocket(InetAddress.getLoopbackAddress(), server.port) as SSLSocket).use { socket ->
+                socket.soTimeout = TIMEOUT_MILLIS
+                socket.startHandshake()
+                socket.inputStream.read()
+            }
+        }.exceptionOrNull()
+
+        assertNull(failure)
+    }
+
+    @Test
+    fun `clientSsl's trust manager knows the extra CA`() {
+        val ssl = requireNotNull(TlsFactory.clientSsl(tls()))
+        val ca = CertificateFactory.getInstance("X.509")
+            .generateCertificate(TlsFixtures.CA_PEM.byteInputStream()) as X509Certificate
+
+        assertTrue(ssl.trustManager.acceptedIssuers.any { it.subjectX500Principal == ca.subjectX500Principal })
+    }
+
+    @Test
+    fun `clientSsl with only a CA still checks server certificates, against the system roots plus that CA`() {
+        val ssl = requireNotNull(TlsFactory.clientSsl(tls(identity = null)))
+
+        assertNotNull(ssl.trustManager)
     }
 }

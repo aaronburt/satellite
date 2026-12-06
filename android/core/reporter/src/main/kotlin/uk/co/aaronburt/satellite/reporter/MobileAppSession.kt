@@ -11,6 +11,8 @@ import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
 import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.LocateFailure
+import uk.co.aaronburt.satellite.model.LocationFix
 import uk.co.aaronburt.satellite.model.NotificationEvent
 import uk.co.aaronburt.satellite.model.TlsSettings
 
@@ -40,6 +42,16 @@ internal class MobileAppSession(
     /** Reports [event] the same way: registering first if needed. Returns why it failed, or `null`. */
     suspend fun deliver(settings: HomeAssistantSettings, event: NotificationEvent): PostResult? =
         deliverWith(settings) { registration, tls -> client.sendNotification(registration, deviceInfo(), event, tls) }
+
+    /** Reports where the phone is: registering first if needed. Returns why it failed, or `null`. */
+    suspend fun deliver(settings: HomeAssistantSettings, fix: LocationFix): PostResult? =
+        deliverWith(settings) { registration, tls -> client.sendLocation(registration, fix, tls) }
+
+    /** Reports that a requested location could not be read. Returns why it failed, or `null`. */
+    suspend fun deliver(settings: HomeAssistantSettings, failure: LocateFailure): PostResult? =
+        deliverWith(settings) { registration, tls ->
+            client.sendLocateFailure(registration, deviceInfo(), failure, tls)
+        }
 
     /**
      * Runs [send] against this phone's registration, creating it first if there is none, and creating
@@ -82,7 +94,7 @@ internal class MobileAppSession(
     }
 
     /** The saved registration, if it belongs to the instance the settings point at now. */
-    private suspend fun currentRegistration(settings: HomeAssistantSettings): HomeAssistantRegistration? =
+    internal suspend fun currentRegistration(settings: HomeAssistantSettings): HomeAssistantRegistration? =
         settingsRepository.homeAssistantRegistration.first()?.takeIf {
             HomeAssistantMobileApp.registrationsUrl(it.url) == HomeAssistantMobileApp.registrationsUrl(settings.url)
         }

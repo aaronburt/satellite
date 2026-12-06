@@ -3,6 +3,7 @@ package uk.co.aaronburt.satellite.reporter
 import android.app.Application
 import android.content.Intent
 import android.media.AudioManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -17,14 +18,20 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_FIND_PHONE
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCATE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_MIC_MUTE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_REFRESH
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
 import uk.co.aaronburt.satellite.discovery.Topics
+import uk.co.aaronburt.satellite.model.LocateFailure
+import uk.co.aaronburt.satellite.model.LocateResult
+import uk.co.aaronburt.satellite.model.LocationFix
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository.Companion.DEVICE_ID
@@ -43,6 +50,7 @@ class SatelliteReporterTest {
     private val status = ReporterStatus()
     private val topics = Topics(DEVICE_ID)
     private val settings = FakeSettingsRepository()
+    private val findPhone = FakeFindPhone()
 
     @Before
     fun setUp() {
@@ -54,7 +62,7 @@ class SatelliteReporterTest {
         client = client,
         settingsRepository = settings,
         telemetry = telemetry,
-        commandRouter = CommandRouter(settings, audio),
+        commandRouter = CommandRouter(settings, audio, findPhone),
         audioControls = audio,
         status = status,
         context = context,

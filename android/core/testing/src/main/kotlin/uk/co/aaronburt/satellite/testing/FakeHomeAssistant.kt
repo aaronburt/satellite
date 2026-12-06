@@ -43,6 +43,9 @@ class FakeHomeAssistant(
 
         /** Events fired through the webhook (`fire_event` data), oldest first. */
         val events = CopyOnWriteArrayList<JSONObject>()
+
+        /** Locations reported through `update_location`, oldest first. */
+        val locations = CopyOnWriteArrayList<JSONObject>()
     }
 
     /** Whether the mobile app integration is loaded; when not, registering gives `404`. */
@@ -110,6 +113,7 @@ class FakeHomeAssistant(
             "register_sensor" -> registerSensor(device, json.getJSONObject("data"))
             "update_sensor_states" -> updateStates(device, json.getJSONArray("data"))
             "fire_event" -> fireEvent(device, json.getJSONObject("data"))
+            "update_location" -> updateLocation(device, json.getJSONObject("data"))
             "update_registration" -> {
                 val data = json.getJSONObject("data")
                 data.keys().forEach { device.registration.put(it, data.get(it)) }
@@ -124,6 +128,22 @@ class FakeHomeAssistant(
         if (data.optString("event_type").isBlank()) return MtlsTestServer.Reply(BAD_REQUEST)
         device.events += data
         return MtlsTestServer.Reply(NO_CONTENT)
+    }
+
+    /**
+     * Home Assistant's `update_location` schema: `gps` is a latitude/longitude pair and comes with
+     * `gps_accuracy`; speed, course and vertical accuracy are non-negative whole numbers.
+     */
+    private fun updateLocation(device: Device, data: JSONObject): MtlsTestServer.Reply {
+        val gps = data.optJSONArray("gps")
+        val validGps = gps == null || (gps.length() == 2 && gps.optDouble(0).isFinite() && gps.optDouble(1).isFinite())
+        val accuracyOk = !data.has("gps") || data.optDouble("gps_accuracy", -1.0) >= 0
+        val wholeNumbers = listOf("speed", "course", "vertical_accuracy").all { key ->
+            !data.has(key) || (data.opt(key) is Int && data.getInt(key) >= 0)
+        }
+        if (!validGps || !accuracyOk || !wholeNumbers) return MtlsTestServer.Reply(BAD_REQUEST)
+        device.locations += data
+        return MtlsTestServer.Reply(OK)
     }
 
     private fun unknown() = when (unknownWebhook) {

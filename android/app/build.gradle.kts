@@ -99,6 +99,7 @@ dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":core:mqtt"))
     implementation(project(":core:telemetry"))
+    implementation(project(":core:findphone"))
     implementation(project(":core:discovery"))
     implementation(project(":core:reporter"))
     implementation(project(":core:tls"))
