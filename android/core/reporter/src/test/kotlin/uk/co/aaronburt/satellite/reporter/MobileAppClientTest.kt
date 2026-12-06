@@ -194,7 +194,7 @@ class MobileAppClientTest {
             }
         )
         assertEquals("GB", device.sensors.getValue("storage_free").getString("unit_of_measurement"))
-        assertEquals(181.39, device.states["storage_free"] as Double, 0.0)
+        assertEquals(181.39, (device.states["storage_free"] as Number).toDouble(), 0.0)
     }
 
     @Test
