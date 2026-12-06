@@ -48,7 +48,7 @@ even if you change that ID.
 **Android:** no broker or webhook is configured initially, but reporting is on by
 default and starts sending once a working destination is saved. Read-only
 sensors are reported as a group, without individual sensor switches: battery and
-charging, power and screen state, uptime, free storage, network type, ringer mode,
+charging, power and screen state, the time of the last boot, free storage, network type, ringer mode,
 and software versions. Wi-Fi name and carrier name require permission; without
 it, the app sends a status placeholder. Reports also identify the installation
 using a locally generated random ID, device name, manufacturer, and model.

@@ -151,6 +151,20 @@ class HomeAssistantReporterTest {
     }
 
     @Test
+    fun `a new run registers every sensor again once, so a changed unit reaches Home Assistant`() = runTest {
+        reporter().refresh()
+        val created = home.webhookCalls("register_sensor").size
+        assertEquals("a fresh registration is not registered twice", device().sensors.size, created)
+
+        val restarted = reporter()
+        restarted.refresh()
+        assertEquals(created * 2, home.webhookCalls("register_sensor").size)
+
+        restarted.refresh()
+        assertEquals("only once per run", created * 2, home.webhookCalls("register_sensor").size)
+    }
+
+    @Test
     fun `two sends at the same moment register only once`() = runTest {
         val reporter = reporter()
 

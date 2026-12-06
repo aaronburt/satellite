@@ -175,7 +175,7 @@ class SatelliteReporter @Inject constructor(
     private suspend fun republishAll(topics: Topics): RefreshOutcome {
         // A control disabled while offline could not clear its retained state
         // at the time, so clear every inactive control's state on each connect.
-        EntityCatalog.unexposedKeys(settingsRepository.enabledControls.first())
+        (EntityCatalog.unexposedKeys(settingsRepository.enabledControls.first()) + EntityCatalog.retiredSensorKeys)
             .forEach { client.publish(topics.state(it), "", qos = 1, retain = true) }
         val discovered = publishDiscovery(settingsRepository.deviceId(), topics)
         val published = publishStates()
@@ -288,9 +288,8 @@ class SatelliteReporter @Inject constructor(
         val enabledControls = settingsRepository.enabledControls.first()
         val unexposed = EntityCatalog.unexposedKeys(enabledControls)
 
-        if (unexposed.isNotEmpty()) {
-            publishDiscoveryPayload(deviceId, topics, enabledControls, unexposed)
-        }
+        // Stub first, then publish without them: Home Assistant's way of removing an entity.
+        publishDiscoveryPayload(deviceId, topics, enabledControls, unexposed + EntityCatalog.retiredSensorKeys)
         return publishDiscoveryPayload(deviceId, topics, enabledControls, emptySet()).isSuccess
     }
 

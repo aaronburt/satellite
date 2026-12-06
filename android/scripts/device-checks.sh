@@ -164,7 +164,7 @@ min_gap() { awk 'NR>1 { g=$1-p; if (m=="" || g<m) m=g } { p=$1 } END { printf "%
 
 # Blocks until the next periodic state message, so the following window starts
 # just after a tick and is not polluted by one.
-wait_for_tick() { mqtt_sub -R -t "$(topic_base)/state/uptime" -C 1 -W $((INTERVAL + 30)) > /dev/null 2>&1; }
+wait_for_tick() { mqtt_sub -R -t "$(topic_base)/state/last_boot" -C 1 -W $((INTERVAL + 30)) > /dev/null 2>&1; }
 
 start_broker() {
   docker rm -f "$BROKER" > /dev/null 2>&1 || true
@@ -237,7 +237,7 @@ check_reboot_reporting_on() {
   sh_adb input keyevent KEYCODE_HOME
   reboot_device
   local f="$RESULTS_DIR/reboot_on.txt"
-  capture "$f" "$(topic_base)/state/uptime" $((INTERVAL + 60))
+  capture "$f" "$(topic_base)/state/last_boot" $((INTERVAL + 60))
   local n; n=$(count_lines "$f")
   if service_running && (( $(notification_count) >= 1 )) && ((n >= 1)); then
     record PASS reboot_reporting_on "service and notification back, $n state message(s)"
@@ -270,7 +270,7 @@ check_background_screen_off() {
   sh_adb input keyevent KEYCODE_HOME
   sh_adb input keyevent KEYCODE_SLEEP
   local seconds=$((BACKGROUND_MINUTES * 60)) f="$RESULTS_DIR/background.txt"
-  capture "$f" "$(topic_base)/state/uptime" "$seconds"
+  capture "$f" "$(topic_base)/state/last_boot" "$seconds"
   sh_adb input keyevent KEYCODE_WAKEUP
   local n expected; n=$(count_lines "$f"); expected=$((seconds / INTERVAL - 1))
   if ((n >= expected)) && (( $(notification_count) >= 1 )); then
@@ -288,11 +288,11 @@ check_doze() {
   sh_adb input keyevent KEYCODE_SLEEP
   sh_adb dumpsys deviceidle force-idle > /dev/null
   local during="$RESULTS_DIR/doze_during.txt" after="$RESULTS_DIR/doze_after.txt"
-  capture "$during" "$(topic_base)/state/uptime" 90
+  capture "$during" "$(topic_base)/state/last_boot" 90
   sh_adb dumpsys deviceidle unforce > /dev/null
   sh_adb dumpsys battery reset
   sh_adb input keyevent KEYCODE_WAKEUP
-  capture "$after" "$(topic_base)/state/uptime" $((INTERVAL + 45))
+  capture "$after" "$(topic_base)/state/last_boot" $((INTERVAL + 45))
   local d a; d=$(count_lines "$during"); a=$(count_lines "$after")
   if ((a >= 1)); then
     record PASS doze "resumed after Doze ($d message(s) during 90 s of forced idle)"
@@ -316,7 +316,7 @@ check_rapid_toggle_and_rotate() {
   start_app
   sleep 5
   local f="$RESULTS_DIR/rapid_toggle.txt"
-  capture "$f" "$(topic_base)/state/uptime" $((INTERVAL * 3 + 5))
+  capture "$f" "$(topic_base)/state/last_boot" $((INTERVAL * 3 + 5))
   local notes=() ok=1 n gap
   n=$(count_lines "$f"); gap=$(min_gap "$f")
   (( $(notification_count) == 1 )) || { ok=0; notes+=("notifications=$(notification_count)"); }
@@ -358,7 +358,7 @@ check_broker_restart() {
   docker restart "$BROKER" > /dev/null
   if wait_for_retained "$(topic_base)/availability" online 120; then
     local f="$RESULTS_DIR/broker_restart.txt"
-    capture "$f" "$(topic_base)/state/uptime" $((INTERVAL + 20))
+    capture "$f" "$(topic_base)/state/last_boot" $((INTERVAL + 20))
     if (( $(count_lines "$f") >= 1 )); then
       record PASS broker_restart "availability online and state flowing after restart"
     else

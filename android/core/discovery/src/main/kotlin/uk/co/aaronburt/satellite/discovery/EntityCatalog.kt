@@ -104,13 +104,11 @@ object EntityCatalog {
             icon = "mdi:android",
         ),
         EntitySpec(
-            key = "uptime",
+            key = "last_boot",
             platform = "sensor",
-            name = "Uptime",
-            deviceClass = "duration",
-            unit = "s",
-            stateClass = "total_increasing",
-            icon = "mdi:timer-outline",
+            name = "Last boot",
+            deviceClass = "timestamp",
+            icon = "mdi:restart",
         ),
         EntitySpec(
             key = "network_transport",
@@ -125,7 +123,8 @@ object EntityCatalog {
             platform = "sensor",
             name = "Storage free",
             deviceClass = "data_size",
-            unit = "B",
+            // Gigabytes, not bytes: 181390123008 B is unreadable. Home Assistant converts the display unit.
+            unit = "GB",
             stateClass = "measurement",
             icon = "mdi:harddisk",
         ),
@@ -239,6 +238,13 @@ object EntityCatalog {
             requires = CONTROL_LOCATE,
         ),
     )
+
+    /**
+     * Entities an earlier version published and this one no longer does. Their retained MQTT
+     * discovery and state are cleared so Home Assistant drops them instead of keeping them stale.
+     * `uptime` became `last_boot`.
+     */
+    val retiredSensorKeys: Set<String> = setOf("uptime")
 
     /** Everything the app knows how to expose. */
     val all: List<EntitySpec> = entities + controlEntities + companionEntities

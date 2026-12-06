@@ -175,6 +175,29 @@ class MobileAppClientTest {
     }
 
     @Test
+    fun `refreshing sensors updates the unit of one Home Assistant already has`() {
+        val ha = FakeHomeAssistant()
+        val registration = register(settings(serve(ha)))
+        val storage = readings("storage_free" to "181.39")
+        runBlocking { client.sync(registration, storage, mtls) }
+        // What an install that registered the old bytes sensor holds.
+        val device = ha.devices.getValue(registration.webhookId)
+        device.sensors.getValue("storage_free").put("unit_of_measurement", "B")
+
+        runBlocking { client.sync(registration, storage, mtls) }
+        assertEquals("B", device.sensors.getValue("storage_free").getString("unit_of_measurement"))
+
+        assertEquals(
+            SyncResult.Delivered,
+            runBlocking {
+                client.sync(registration, storage, mtls, refreshSensors = true)
+            }
+        )
+        assertEquals("GB", device.sensors.getValue("storage_free").getString("unit_of_measurement"))
+        assertEquals(181.39, (device.states["storage_free"] as Number).toDouble(), 0.0)
+    }
+
+    @Test
     fun `a sensor added later is registered the first time it is reported`() {
         val ha = FakeHomeAssistant()
         val registration = register(settings(serve(ha)))

@@ -1,5 +1,7 @@
 package uk.co.aaronburt.satellite.feature.entities
 
+import java.time.ZoneId
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,19 +22,20 @@ class EntityFormatterTest {
     }
 
     @Test
-    fun `uptime is shown in the largest sensible unit`() {
-        assertEquals("45s", EntityFormatter.format("uptime", "45"))
-        assertEquals("1m", EntityFormatter.format("uptime", "60"))
-        assertEquals("59m", EntityFormatter.format("uptime", "3599"))
-        assertEquals("1h 0m", EntityFormatter.format("uptime", "3600"))
-        assertEquals("49h 1m", EntityFormatter.format("uptime", "176460"))
-        assertEquals("unknown", EntityFormatter.format("uptime", "soon"))
+    fun `last boot is shown as a local date and time`() {
+        val raw = "2026-12-04T08:12:31Z"
+        assertEquals("Fri 4 Dec, 08:12", EntityFormatter.formatBootTime(raw, ZoneId.of("UTC"), Locale.UK))
+        assertEquals("Fri 4 Dec, 09:12", EntityFormatter.formatBootTime(raw, ZoneId.of("Europe/Paris"), Locale.UK))
+        assertEquals("unknown", EntityFormatter.format("last_boot", "soon"))
+        assertEquals("unknown", EntityFormatter.format("last_boot", ""))
     }
 
     @Test
     fun `free storage is shown in decimal gigabytes`() {
-        assertEquals("12.3 GB", EntityFormatter.format("storage_free", "12345678901"))
-        assertEquals("0.0 GB", EntityFormatter.format("storage_free", "0"))
+        // The published value is already in gigabytes.
+        assertEquals("12.3 GB", EntityFormatter.format("storage_free", "12.34"))
+        assertEquals("181.4 GB", EntityFormatter.format("storage_free", "181.39"))
+        assertEquals("0.0 GB", EntityFormatter.format("storage_free", "0.00"))
         assertEquals("unknown", EntityFormatter.format("storage_free", ""))
     }
 

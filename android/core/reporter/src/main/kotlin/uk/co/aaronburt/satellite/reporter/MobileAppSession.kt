@@ -32,12 +32,19 @@ internal class MobileAppSession(
     /** Whether this run has already told Home Assistant the device's current name and versions. */
     private var infoSent = false
 
+    /** Whether this run has registered every sensor again, so changed units and names reach Home Assistant. */
+    private var sensorsRefreshed = false
+
     /**
      * Sends [readings], registering first if needed, and returns why it failed, or `null` on success.
      * One at a time: two overlapping reports must not both register and leave a duplicate device behind.
      */
     suspend fun deliver(settings: HomeAssistantSettings, readings: List<HomeAssistantMobileApp.Reading>): PostResult? =
-        deliverWith(settings) { registration, tls -> client.sync(registration, readings, tls) }
+        deliverWith(settings) { registration, tls ->
+            client.sync(registration, readings, tls, refreshSensors = !sensorsRefreshed).also {
+                if (it == MobileAppClient.SyncResult.Delivered) sensorsRefreshed = true
+            }
+        }
 
     /** Reports [event] the same way: registering first if needed. Returns why it failed, or `null`. */
     suspend fun deliver(settings: HomeAssistantSettings, event: NotificationEvent): PostResult? =
@@ -105,6 +112,7 @@ internal class MobileAppSession(
             // Saved before anything else: losing it would register a second device next time.
             settingsRepository.saveHomeAssistantRegistration(result.registration)
             infoSent = true
+            sensorsRefreshed = true // new sensors are created with their current unit and name
             client.deleteLegacyStates(
                 settings,
                 HomeAssistantStateBuilder.legacyEntityIds(settingsRepository.deviceName(), EntityCatalog.all),

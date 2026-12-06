@@ -132,6 +132,23 @@ switch, and device battery/background restrictions. Test backgrounding, network
 changes, and reboot on the actual target device; see
 [Android testing](../android/docs/testing.md).
 
+## Android storage unit or uptime changed after updating
+
+In this release the Android **Storage free** sensor is in
+gigabytes (`GB`, two decimals) instead of bytes, and **Uptime** is replaced by
+**Last boot**, a timestamp.
+
+- Storage keeps its entity. Home Assistant converts the display unit
+  (entity settings, then Display unit), so you can still view it in MB or GiB.
+  Its earlier history is in bytes: Home Assistant may show a repair about the
+  changed unit, and Developer tools, then Statistics, can fix the unit or clear
+  the old statistics.
+- Uptime is removed over MQTT automatically. With the Home Assistant API
+  transport the old **Uptime** entity stays behind with its last value, because
+  that integration cannot delete entities: delete it from the device page.
+- Last boot only changes after a real reboot (or a clock correction over five
+  seconds), so it does not write a new state every report.
+
 ## Android APK update will not install
 
 An installed app needs an update with the same application ID and signing key.

@@ -36,14 +36,14 @@ Everything below needs no runtime permission and works on API 26+.
 | Android version / SDK | `Build.VERSION.RELEASE` / `SDK_INT` | `sensor` | diagnostic |
 | Security patch | `Build.VERSION.SECURITY_PATCH` | `sensor` | diagnostic |
 | Device model / manufacturer | `Build.MANUFACTURER` / `MODEL` | **device block**, not an entity | goes in discovery |
-| Uptime | `SystemClock.elapsedRealtime()` | `sensor`, `duration` | diagnostic |
+| Last boot | wall clock minus `SystemClock.elapsedRealtime()`, steadied against clock jitter | `sensor`, `timestamp` | diagnostic |
 | Network transport | `ConnectivityManager` + `NetworkCapabilities` | `sensor`, `enum` (wifi/cellular/ethernet/vpn/none) | diagnostic |
 | Metered connection | `NET_CAPABILITY_NOT_METERED` | `binary_sensor` | diagnostic |
 | IP addresses | `LinkProperties` (v4/v6) | `sensor` | diagnostic |
 | Wi-Fi link speed | `WifiInfo.linkSpeed` | `sensor` | diagnostic |
 | Wi-Fi signal strength | `WifiInfo.rssi` | `sensor`, `signal_strength` | diagnostic |
 | Wi-Fi frequency band | `WifiInfo.frequency` | `sensor` | diagnostic |
-| Storage (internal) | `StatFs` total/free | `sensor`, `data_size` | diagnostic |
+| Storage free (internal) | `StatFs` free, reported in GB with two decimals | `sensor`, `data_size` | diagnostic |
 | App memory usage | `Runtime` total/free | `sensor`, `data_size` | diagnostic |
 | App data usage | `TrafficStats` tx/rx | `sensor`, `data_size` | since boot |
 | Ringer mode | `AudioManager.ringerMode` | `sensor`, `enum` (normal/vibrate/silent) | diagnostic |

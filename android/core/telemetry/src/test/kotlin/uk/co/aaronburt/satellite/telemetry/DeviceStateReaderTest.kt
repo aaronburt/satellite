@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.telephony.TelephonyManager
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -179,8 +180,19 @@ class DeviceStateReaderTest {
         val values = read()
         assertEquals(Build.VERSION.RELEASE, values["android_version"])
         assertTrue(values["app_version"]!!.isNotBlank())
-        assertTrue(values["uptime"]!!.toLong() >= 0)
-        assertEquals((250L * ShadowStatFs.BLOCK_SIZE).toString(), values["storage_free"])
+        val boot = Instant.parse(values["last_boot"]!!)
+        assertTrue(boot.isBefore(Instant.now()))
+        assertNull(values["uptime"])
+        assertEquals(DataSizes.gigabytes(250L * ShadowStatFs.BLOCK_SIZE), values["storage_free"])
+    }
+
+    @Test
+    fun `last boot is a stable timestamp across reads`() {
+        val first = read()["last_boot"]!!
+        val second = read()["last_boot"]!!
+
+        // Clock rounding between two reads must not make Home Assistant see a new boot.
+        assertEquals(first, second)
     }
 
     @Test

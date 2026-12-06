@@ -12,7 +12,8 @@ import org.json.JSONObject
  * [EntitySpec.requires] one. To un-expose one that Home Assistant
  * already knows about, Home Assistant's documented removal procedure is used:
  * first publish the component stub (`{ "platform": … }`), then publish the config
- * without it. [stubControls] drives the first half of that.
+ * without it. [stubControls] drives the first half of that; it also takes the keys of
+ * sensors an older version published and this one dropped.
  *
  * Topics are written out in full. Home Assistant 2026.10 rejects the whole
  * device payload when the `~` base-topic abbreviation sits at its root, so the
@@ -60,6 +61,9 @@ object DiscoveryPayloadBuilder {
                 if (!stub && !EntityCatalog.isExposed(spec, enabledControls)) return@forEach
                 put(spec.key, component(spec, deviceId, topics, stub))
             }
+            // A stubbed key the catalog no longer has is a sensor an older version published
+            // (EntityCatalog.retiredSensorKeys): the stub makes Home Assistant remove it.
+            stubControls.filter { !has(it) }.forEach { put(it, JSONObject().put("platform", "sensor")) }
         }
 
         return JSONObject().apply {
