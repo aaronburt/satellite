@@ -1,6 +1,7 @@
 package uk.co.aaronburt.satellite.findphone
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -92,6 +93,8 @@ class AndroidLocationFinder @Inject constructor(@ApplicationContext private val 
         return collected.toList()
     }
 
+    // locate() has checked the permission and the Location switch; a withdrawal in between is caught below.
+    @SuppressLint("MissingPermission")
     private suspend fun current(manager: LocationManager, provider: String): Location? =
         suspendCancellableCoroutine { continuation ->
             val signal = CancellationSignal()
@@ -107,6 +110,7 @@ class AndroidLocationFinder @Inject constructor(@ApplicationContext private val 
             }
         }
 
+    @SuppressLint("MissingPermission") // locate() has checked the permission; runCatching covers a withdrawal
     private fun remembered(manager: LocationManager, providers: List<String>): List<LocationFix> =
         (providers + LocationManager.PASSIVE_PROVIDER).mapNotNull { provider ->
             runCatching { manager.getLastKnownLocation(provider) }.getOrNull()?.toFix()

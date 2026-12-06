@@ -42,6 +42,10 @@ class OkHttpPushConnectorTest {
                         onOpen(webSocket)
                     }
 
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(code, reason) // answer the closing handshake, or the server never finishes
+                    }
+
                     override fun onMessage(webSocket: WebSocket, text: String) {
                         fromPhone += text
                         hasMessage.countDown()

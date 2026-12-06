@@ -6,7 +6,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -98,7 +97,8 @@ class SatelliteReporterFindPhoneTest {
         startReporter()
         connect()
 
-        assertNull(ringState())
+        // An inactive control's retained state is cleared with an empty payload, never given a value.
+        assertTrue(ringState().isNullOrEmpty())
     }
 
     @Test

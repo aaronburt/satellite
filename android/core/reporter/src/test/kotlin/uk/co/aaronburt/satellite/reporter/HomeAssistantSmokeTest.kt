@@ -226,7 +226,7 @@ class HomeAssistantSmokeTest {
     fun `pressing the refresh button in Home Assistant republishes and reports the result`() {
         startApp(enabledControls = setOf(CONTROL_REFRESH))
         val buttonName = EntityCatalog.controlEntities.single { it.key == CONTROL_REFRESH }.name
-        val resultName = EntityCatalog.companionEntities.single().name
+        val resultName = EntityCatalog.companionEntities.single { it.key == EntityCatalog.REFRESH_RESULT }.name
 
         val entityId = eventually("refresh button is created") { entityFor(buttonName)!!.getString("entity_id") }
         eventually("refresh result sensor is created") { assertTrue(entityFor(resultName) != null) }
