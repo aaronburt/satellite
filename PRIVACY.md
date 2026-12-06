@@ -55,6 +55,17 @@ using a locally generated random ID, device name, manufacturer, and model.
 Optional media-volume and microphone-mute controls, including their reported
 states, are off until enabled. You can pause reporting and revoke permissions.
 
+**Android notification forwarding** is off by default and needs two things from
+you: switching it on, and granting Android's Notification access in system
+settings. It then forwards only the apps you pick. For those apps the title and
+text of each notification are sent, when it is posted, to the destination you
+chose, and a removal is reported without content. Notifications from any other app
+are not read. Ongoing notifications, group summaries, empty notifications and
+Satellite's own are skipped. Nothing about a notification is stored on the phone.
+Notification text can contain private messages, codes and account details, so
+pick apps with care and use TLS/HTTPS. Turning the switch off, un-picking an app,
+or removing Notification access in system settings stops it at once.
+
 The microphone and webcam features do not record or upload audio or video.
 
 The Windows tray's **Quick Privacy Pause** temporarily stops the High and

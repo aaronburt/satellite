@@ -4,9 +4,12 @@ import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.DeviceInfo
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.Reading
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.UpdateOutcome
+import uk.co.aaronburt.satellite.discovery.HomeAssistantNotifications
 import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.NotificationAction
+import uk.co.aaronburt.satellite.model.NotificationEvent
 import uk.co.aaronburt.satellite.model.TlsSettings
 
 /**
@@ -82,6 +85,63 @@ internal class MobileAppClient(private val poster: JsonPoster) {
             SyncResult.Delivered
         } else {
             SyncResult.Failed(PostResult(HTTP_OK, permanent = true))
+        }
+    }
+
+    /**
+     * Reports a forwarded notification: a posted one updates its app's sensor (creating it the first
+     * time) and then fires the event, a removed one only fires the event. The event goes last because
+     * it is the one thing that is not safe to repeat: if the sensor fails the whole call is retried
+     * and nothing has fired yet, and if the event itself fails the sensor update is harmless to redo.
+     */
+    suspend fun sendNotification(
+        registration: HomeAssistantRegistration,
+        device: DeviceInfo,
+        event: NotificationEvent,
+        tls: TlsSettings
+    ): SyncResult {
+        if (event.action == NotificationAction.POSTED) {
+            sensorFailure(registration, event, tls)?.let { return it }
+        }
+        val fired = hook(registration, HomeAssistantNotifications.fireEventBody(device, event), tls)
+        return when {
+            fired.code == HTTP_NOT_FOUND || fired.code == HTTP_GONE -> SyncResult.RegistrationGone
+            !fired.ok -> SyncResult.Failed(fired)
+            else -> SyncResult.Delivered
+        }
+    }
+
+    /** Sets the app's notification sensor, or returns why it must not go on to fire the event. */
+    private suspend fun sensorFailure(
+        registration: HomeAssistantRegistration,
+        event: NotificationEvent,
+        tls: TlsSettings
+    ): SyncResult? {
+        val update = hook(registration, HomeAssistantNotifications.updateSensorBody(event), tls)
+        val outcome = if (update.ok) HomeAssistantMobileApp.parseUpdate(update.body) else null
+        // A sensor Home Assistant refuses for another reason must not cost the user the event.
+        val unknown = outcome is UpdateOutcome.Partial &&
+            HomeAssistantNotifications.sensorId(event.packageName) in outcome.notRegistered
+        return when {
+            update.code == HTTP_NOT_FOUND || update.code == HTTP_GONE -> SyncResult.RegistrationGone
+            outcome == UpdateOutcome.RegistrationGone -> SyncResult.RegistrationGone
+            !update.ok -> SyncResult.Failed(update)
+            unknown -> createSensor(registration, event, tls)
+            else -> null
+        }
+    }
+
+    /** Creates the app's notification sensor, already holding [event]. `null` if that worked. */
+    private suspend fun createSensor(
+        registration: HomeAssistantRegistration,
+        event: NotificationEvent,
+        tls: TlsSettings
+    ): SyncResult? {
+        val created = hook(registration, HomeAssistantNotifications.registerSensorBody(event), tls)
+        return when {
+            created.code == HTTP_NOT_FOUND || created.code == HTTP_GONE -> SyncResult.RegistrationGone
+            !created.ok -> SyncResult.Failed(created)
+            else -> null
         }
     }
 

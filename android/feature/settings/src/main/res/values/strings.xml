@@ -120,4 +120,32 @@
     <string name="settings_battery_optimisation">Battery optimisation</string>
     <string name="battery_rationale">Recommended — keeps the connection alive</string>
     <string name="settings_granted">Granted</string>
+
+    <!-- Notification forwarding -->
+    <string name="settings_notification_forwarding">Notifications</string>
+    <string name="settings_notifications_description">Send notifications from apps you choose to Home Assistant, MQTT or your webhook. Off by default.</string>
+    <string name="settings_notifications_open">Notification forwarding</string>
+    <string name="notifications_switch_title">Forward notifications</string>
+    <string name="notifications_switch_description">Send the title and text of notifications from the apps you pick below to the destination you chose in Settings.</string>
+    <string name="notifications_privacy">Ongoing notifications (music, navigation, running services) and group summaries are skipped, and a repeat within 10 seconds is sent once. Nothing is kept on this phone, and apps you did not pick are never read.</string>
+    <string name="notifications_access_title">Notification access</string>
+    <string name="notifications_access_needed">Not granted. Android only lets an app see notifications once you switch it on in system settings.</string>
+    <string name="notifications_access_restricted_hint">If the switch there is greyed out, open Satellite under Settings, Apps, tap the ⋮ menu and choose Allow restricted settings, then try again. Android blocks this for apps installed from outside the Play Store.</string>
+    <string name="notifications_access_open">Open notification access settings</string>
+    <string name="notifications_access_unavailable">This phone has no notification access screen. Look under Settings, Notifications.</string>
+    <string name="notifications_apps_title">Apps</string>
+    <string name="notifications_apps_hint">Only apps with a launcher icon are listed.</string>
+    <string name="notifications_search">Search apps</string>
+    <string name="notifications_clear_search">Clear search</string>
+    <string name="notifications_filter_all">All apps</string>
+    <string name="notifications_filter_selected">Selected (%1$d)</string>
+    <string name="notifications_select_shown">Select shown</string>
+    <string name="notifications_clear_all">Clear all</string>
+    <string name="notifications_loading">Loading apps…</string>
+    <string name="notifications_empty_search">No apps match “%1$s”.</string>
+    <string name="notifications_empty_selected">No apps selected yet.</string>
+    <string name="notifications_empty_apps">No apps found.</string>
+    <string name="notifications_not_installed">Not installed</string>
+    <string name="permission_notification_access_rationale">Lets Satellite read notifications from the apps you pick under Settings, Notification forwarding, and nothing from any other app. Turn it on in the screen that opens.</string>
+    <string name="settings_special_access">Special access</string>
 </resources>

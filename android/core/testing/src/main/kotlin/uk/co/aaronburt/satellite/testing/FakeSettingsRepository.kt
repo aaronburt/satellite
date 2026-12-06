@@ -7,6 +7,7 @@ import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.NotificationSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
@@ -27,6 +28,7 @@ class FakeSettingsRepository(
     transport: Transport = Transport.MQTT,
     reportingEnabled: Boolean = true,
     enabledControls: Set<String> = emptySet(),
+    notifications: NotificationSettings = NotificationSettings(),
     updateMode: UpdateMode = UpdateMode.PERIODIC,
     updateInterval: UpdateInterval = UpdateInterval.FIVE_MINUTES,
     theme: ThemePreference = ThemePreference.SYSTEM,
@@ -42,6 +44,7 @@ class FakeSettingsRepository(
     val transportState = MutableStateFlow(transport)
     val reportingState = MutableStateFlow(reportingEnabled)
     val controlsState = MutableStateFlow(enabledControls)
+    val notificationsState = MutableStateFlow(notifications)
     val updateModeState = MutableStateFlow(updateMode)
     val updateIntervalState = MutableStateFlow(updateInterval)
     val themeState = MutableStateFlow(theme)
@@ -55,6 +58,7 @@ class FakeSettingsRepository(
     override val transport: Flow<Transport> = transportState
     override val reportingEnabled: Flow<Boolean> = reportingState
     override val enabledControls: Flow<Set<String>> = controlsState
+    override val notificationSettings: Flow<NotificationSettings> = notificationsState
     override val updateMode: Flow<UpdateMode> = updateModeState
     override val updateInterval: Flow<UpdateInterval> = updateIntervalState
     override val themePreference: Flow<ThemePreference> = themeState
@@ -90,6 +94,20 @@ class FakeSettingsRepository(
 
     override suspend fun setControlEnabled(key: String, enabled: Boolean) {
         controlsState.update { if (enabled) it + key else it - key }
+    }
+
+    override suspend fun saveNotificationsEnabled(enabled: Boolean) {
+        notificationsState.update { it.copy(enabled = enabled) }
+    }
+
+    override suspend fun setNotificationAppSelected(packageName: String, selected: Boolean) {
+        notificationsState.update {
+            it.copy(packages = if (selected) it.packages + packageName else it.packages - packageName)
+        }
+    }
+
+    override suspend fun saveNotificationApps(packages: Set<String>) {
+        notificationsState.update { it.copy(packages = packages) }
     }
 
     override suspend fun saveUpdateMode(mode: UpdateMode) {

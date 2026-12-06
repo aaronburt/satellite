@@ -45,7 +45,8 @@ class WebhookReporter @Inject constructor(
     systemKeys: SystemKeys = SystemKeys.Unavailable
 ) {
 
-    private val poster = JsonPoster(dispatchers, systemKeys)
+    /** Shared with forwarded notifications, which go to the same endpoint over the same TLS settings. */
+    internal val poster = JsonPoster(dispatchers, systemKeys)
 
     private var settingsJob: Job? = null
     private var periodicJob: Job? = null

@@ -18,7 +18,11 @@
            MODIFY_AUDIO_SETTINGS             - volume / microphone controls
            FOREGROUND_SERVICE(+SPECIAL_USE)  - persistent MQTT connection
            POST_NOTIFICATIONS                - foreground-service notification
-           RECEIVE_BOOT_COMPLETED            - restart reporting after reboot -->
+           RECEIVE_BOOT_COMPLETED            - restart reporting after reboot
+         Notification forwarding needs no manifest permission: the user grants "Notification
+         access" in system settings, which binds SatelliteNotificationListener below. Listing
+         the apps to choose from uses <queries> (launchable apps only) instead of
+         QUERY_ALL_PACKAGES, which would see every installed package. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Location is used solely to read the Wi-Fi SSID: Android redacts it to
@@ -35,6 +39,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <queries>
+        <!-- The apps with a launcher icon, which is what the notification app picker lists. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".SatelliteApp"
@@ -65,6 +77,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Persistent MQTT connection to the user's own Home Assistant broker" />
+        </service>
+
+        <service
+            android:name=".service.SatelliteNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <receiver

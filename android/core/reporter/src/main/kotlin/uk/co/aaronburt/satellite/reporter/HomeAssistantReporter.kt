@@ -53,7 +53,8 @@ class HomeAssistantReporter @Inject constructor(
     systemKeys: SystemKeys = SystemKeys.Unavailable
 ) {
 
-    private val session =
+    /** Shared with forwarded notifications, so one lock keeps them and the sensors on one registration. */
+    internal val session =
         MobileAppSession(settingsRepository, MobileAppClient(JsonPoster(dispatchers, systemKeys)), context)
 
     private var settingsJob: Job? = null

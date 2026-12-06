@@ -2,12 +2,14 @@ package uk.co.aaronburt.satellite.app
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -28,6 +30,7 @@ import uk.co.aaronburt.satellite.feature.dashboard.StatusRoute
 import uk.co.aaronburt.satellite.feature.entities.EntitiesRoute
 import uk.co.aaronburt.satellite.feature.settings.PermissionsScreen
 import uk.co.aaronburt.satellite.feature.settings.SettingsRoute
+import uk.co.aaronburt.satellite.feature.settings.notifications.NotificationsRoute
 
 /** Top-level destinations shown in the bottom navigation bar. */
 private enum class SatelliteTab(val route: String, val label: String, val icon: ImageVector) {
@@ -36,6 +39,9 @@ private enum class SatelliteTab(val route: String, val label: String, val icon: 
     PERMISSIONS("permissions", "Permissions", Icons.Filled.Lock),
     SETTINGS("settings", "Settings", Icons.Filled.Settings)
 }
+
+/** Opened from Settings, not a tab: the notification forwarding switch and app picker. */
+private const val NOTIFICATIONS_ROUTE = "notifications"
 
 /**
  * App shell: a single top app bar, the four-tab bottom navigation bar, and the
@@ -49,13 +55,33 @@ fun SatelliteRoot() {
     val currentRoute = backStackEntry?.destination?.route
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(titleFor(currentRoute)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(titleFor(currentRoute)) },
+                navigationIcon = {
+                    if (currentRoute == NOTIFICATIONS_ROUTE) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
+            )
+        },
         bottomBar = {
             NavigationBar {
                 SatelliteTab.entries.forEach { tab ->
                     NavigationBarItem(
-                        selected = currentRoute == tab.route,
-                        onClick = { navController.switchTab(tab) },
+                        // The notification screen belongs to Settings, so keep that tab lit.
+                        selected = currentRoute == tab.route ||
+                            (tab == SatelliteTab.SETTINGS && currentRoute == NOTIFICATIONS_ROUTE),
+                        onClick = {
+                            if (tab == SatelliteTab.SETTINGS && currentRoute == NOTIFICATIONS_ROUTE) {
+                                // Already in this tab: go back to its first screen, as tabs usually do.
+                                navController.popBackStack()
+                            } else {
+                                navController.switchTab(tab)
+                            }
+                        },
                         icon = { Icon(tab.icon, contentDescription = null) },
                         label = { Text(tab.label) },
                     )
@@ -73,7 +99,10 @@ fun SatelliteRoot() {
             }
             composable(SatelliteTab.ENTITIES.route) { EntitiesRoute() }
             composable(SatelliteTab.PERMISSIONS.route) { PermissionsScreen() }
-            composable(SatelliteTab.SETTINGS.route) { SettingsRoute() }
+            composable(SatelliteTab.SETTINGS.route) {
+                SettingsRoute(onOpenNotifications = { navController.navigate(NOTIFICATIONS_ROUTE) })
+            }
+            composable(NOTIFICATIONS_ROUTE) { NotificationsRoute() }
         }
     }
 }
@@ -82,6 +111,7 @@ private fun titleFor(route: String?): String = when (route) {
     SatelliteTab.ENTITIES.route -> "Entities \u00b7 ${EntityCatalog.entities.size}"
     SatelliteTab.PERMISSIONS.route -> "Permissions"
     SatelliteTab.SETTINGS.route -> "Settings"
+    NOTIFICATIONS_ROUTE -> "Notification forwarding"
     else -> "Status"
 }
 
