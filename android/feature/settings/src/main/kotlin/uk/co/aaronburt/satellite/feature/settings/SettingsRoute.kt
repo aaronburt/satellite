@@ -51,6 +51,9 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
         ),
         certificates = CertificateActions(
             onPickClientCertificate = { pickClientCertificate.launch(arrayOf("*/*")) },
+            onChooseSystemCertificate = {
+                context.findActivity()?.let { chooseSystemCertificate(it, viewModel::onSystemCertificateChosen) }
+            },
             onClientCertificatePasswordChange = viewModel::onClientCertificatePasswordChange,
             onClearClientCertificate = viewModel::onClearClientCertificate,
             onPickCaCertificate = { pickCaCertificate.launch(arrayOf("*/*")) },

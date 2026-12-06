@@ -19,6 +19,8 @@ import uk.co.aaronburt.satellite.update.UpdateState
  * @property homeAssistantUrl instance URL for [Transport.HOME_ASSISTANT].
  * @property homeAssistantToken long-lived access token for [Transport.HOME_ASSISTANT].
  * @property clientCertificateName description of the saved or selected client certificate, if any.
+ * @property clientCertificateInSystemStore the client certificate lives in the Android credential store.
+ * @property clientCertificateUnavailable the system-store certificate is gone or this app lost access to it.
  * @property clientCertificatePending a certificate file was chosen and is checked on save.
  * @property clientCertificatePassword password for a newly selected certificate file; never prefilled.
  * @property caCertificateName description of the extra trusted CA, if any.
@@ -40,6 +42,8 @@ data class SettingsUiState(
     val homeAssistantUrl: String = DEFAULT_HOME_ASSISTANT_URL,
     val homeAssistantToken: String = "",
     val clientCertificateName: String? = null,
+    val clientCertificateInSystemStore: Boolean = false,
+    val clientCertificateUnavailable: Boolean = false,
     val clientCertificatePending: Boolean = false,
     val clientCertificatePassword: String = "",
     val caCertificateName: String? = null,

@@ -22,13 +22,14 @@ import uk.co.aaronburt.satellite.model.Transport
 /** Callbacks for the mutual-TLS section, grouped to keep [SettingsScreen]'s signature manageable. */
 data class CertificateActions(
     val onPickClientCertificate: () -> Unit,
+    val onChooseSystemCertificate: () -> Unit,
     val onClientCertificatePasswordChange: (String) -> Unit,
     val onClearClientCertificate: () -> Unit,
     val onPickCaCertificate: () -> Unit,
     val onClearCaCertificate: () -> Unit
 ) {
     companion object {
-        val None = CertificateActions({}, {}, {}, {}, {})
+        val None = CertificateActions({}, {}, {}, {}, {}, {})
     }
 }
 
@@ -78,6 +79,8 @@ private fun ClientCertificateRows(state: SettingsUiState, actions: CertificateAc
         entry = CertificateEntry(
             title = stringResource(R.string.settings_client_certificate),
             current = when {
+                name != null && state.clientCertificateInSystemStore ->
+                    stringResource(R.string.settings_client_certificate_system_store, name)
                 name != null -> name
                 state.clientCertificatePending -> stringResource(R.string.settings_client_certificate_pending)
                 else -> stringResource(R.string.settings_client_certificate_none)
@@ -90,7 +93,16 @@ private fun ClientCertificateRows(state: SettingsUiState, actions: CertificateAc
         enabled = !state.busy,
         onPick = actions.onPickClientCertificate,
         onClear = actions.onClearClientCertificate,
+        onPickSystem = actions.onChooseSystemCertificate,
     )
+    if (state.clientCertificateUnavailable) {
+        Text(
+            text = stringResource(R.string.settings_client_certificate_unavailable),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("settings_client_certificate_unavailable"),
+        )
+    }
     if (state.clientCertificatePending) {
         CredentialField(
             input = CredentialInput(
@@ -123,7 +135,13 @@ private fun CaCertificateRow(state: SettingsUiState, actions: CertificateActions
 }
 
 @Composable
-private fun CertificateRow(entry: CertificateEntry, enabled: Boolean, onPick: () -> Unit, onClear: () -> Unit) {
+private fun CertificateRow(
+    entry: CertificateEntry,
+    enabled: Boolean,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+    onPickSystem: (() -> Unit)? = null
+) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(text = entry.title, style = MaterialTheme.typography.bodySmall)
         Text(
@@ -134,6 +152,15 @@ private fun CertificateRow(entry: CertificateEntry, enabled: Boolean, onPick: ()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = onPick, enabled = enabled, modifier = Modifier.testTag("${entry.tag}_import")) {
                 Text(stringResource(if (entry.hasValue) R.string.settings_replace_certificate else entry.importLabel))
+            }
+            onPickSystem?.let { pickSystem ->
+                OutlinedButton(
+                    onClick = pickSystem,
+                    enabled = enabled,
+                    modifier = Modifier.testTag("${entry.tag}_system"),
+                ) {
+                    Text(stringResource(R.string.settings_choose_system_certificate))
+                }
             }
             if (entry.hasValue) {
                 TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.testTag("${entry.tag}_remove")) {

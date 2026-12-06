@@ -101,6 +101,7 @@ dependencies {
     implementation(project(":core:telemetry"))
     implementation(project(":core:discovery"))
     implementation(project(":core:reporter"))
+    implementation(project(":core:tls"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:dashboard"))
     implementation(project(":feature:entities"))
