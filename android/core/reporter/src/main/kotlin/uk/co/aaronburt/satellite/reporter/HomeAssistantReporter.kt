@@ -10,7 +10,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
@@ -18,6 +20,7 @@ import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.LocateResult
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
 import uk.co.aaronburt.satellite.tls.SystemKeys
@@ -35,7 +38,9 @@ import uk.co.aaronburt.satellite.update.UpdateStatesSource
  * The registration is stored (the webhook id encrypted) and reused. If Home Assistant says it no longer
  * exists, or the instance URL changed, the app registers again. Honours the same update
  * mode/interval and mutual-TLS settings as the other reporters. Controls and the update entity are
- * not reported: use MQTT for those, since only MQTT lets Home Assistant send commands back.
+ * not reported as entities, since the mobile app integration cannot create them. The two "find my phone"
+ * controls still work, through Home Assistant's local push channel (see [HomeAssistantPush]); the rest
+ * need MQTT.
  *
  * A report that fails is retried per [WebhookDeliveryPolicy]. A new report, stop() or changed
  * settings cancels any retry in progress.
@@ -47,6 +52,7 @@ class HomeAssistantReporter @Inject constructor(
     private val telemetry: DeviceStateReader,
     private val status: ReporterStatus,
     private val dispatchers: DispatchersProvider,
+    private val commandRouter: CommandRouter,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val appScope: CoroutineScope,
     private val updateStates: UpdateStatesSource = NoUpdateStates,
@@ -57,7 +63,11 @@ class HomeAssistantReporter @Inject constructor(
     internal val session =
         MobileAppSession(settingsRepository, MobileAppClient(JsonPoster(dispatchers, systemKeys)), context)
 
+    /** Opens the websocket the push channel runs on. Tests replace it with a fake. */
+    internal var pushConnector: PushConnector = OkHttpPushConnector(systemKeys)
+
     private var settingsJob: Job? = null
+    private var pushJob: Job? = null
     private var periodicJob: Job? = null
     private var modeJob: Job? = null
     private var retryJob: Job? = null
@@ -97,6 +107,8 @@ class HomeAssistantReporter @Inject constructor(
                 if (mode == UpdateMode.EVENT_DRIVEN) changeWatcher.register() else changeWatcher.unregister()
             }
         }
+
+        pushJob = appScope.launch { keepPushChannelOpen() }
     }
 
     fun stop() {
@@ -106,9 +118,53 @@ class HomeAssistantReporter @Inject constructor(
         periodicJob = null
         modeJob?.cancel()
         modeJob = null
+        pushJob?.cancel()
+        pushJob = null
         retryJob?.cancel()
         retryJob = null
         changeWatcher.unregister()
+    }
+
+    /**
+     * Listens for commands Home Assistant sends to this phone (`notify.mobile_app_<phone>`), but only
+     * while one of the controls that uses them is switched on: an open connection is a cost nobody
+     * should pay for a feature they did not ask for. A change to the controls, the instance, the
+     * token or the certificate restarts the connection.
+     */
+    private suspend fun keepPushChannelOpen() {
+        val wanted = settingsRepository.enabledControls.map { enabled -> PUSH_CONTROLS.any { it in enabled } }
+        combine(
+            settingsRepository.homeAssistantSettings,
+            settingsRepository.homeAssistantRegistration,
+            settingsRepository.tlsSettings,
+            wanted.distinctUntilChanged(),
+        ) { settings, _, tls, listening -> if (listening) settings?.let { it to tls } else null }
+            .collectLatest { target ->
+                val (settings, tls) = target ?: return@collectLatest
+                if (settings.url.isBlank() || settings.accessToken.isBlank()) return@collectLatest
+                val registration = session.currentRegistration(settings) ?: return@collectLatest
+                PushListener(pushConnector).listen(
+                    url = HomeAssistantPush.websocketUrl(settings.url),
+                    tls = tls,
+                    accessToken = settings.accessToken,
+                    webhookId = registration.webhookId,
+                ) { command -> onPush(command, settings) }
+            }
+    }
+
+    /** Runs a command from Home Assistant. A search can take a while, so it must not hold up the next command. */
+    private suspend fun onPush(command: SatelliteCommand, settings: HomeAssistantSettings) {
+        if (commandRouter.execute(command) && command == SatelliteCommand.Locate) {
+            appScope.launch { locateAndReport(settings) }
+        }
+    }
+
+    private suspend fun locateAndReport(settings: HomeAssistantSettings) {
+        when (val result = commandRouter.locate()) {
+            null -> Unit // a search is already running and will answer
+            is LocateResult.Found -> session.deliver(settings, result.fix)
+            is LocateResult.Failed -> session.deliver(settings, result.reason)
+        }
     }
 
     /** Sends every entity now. True only if Home Assistant accepted all of them. */
@@ -167,5 +223,8 @@ class HomeAssistantReporter @Inject constructor(
 
     private companion object {
         const val MILLIS_PER_SECOND = 1000L
+
+        /** The controls Home Assistant can only exercise through the push channel. */
+        val PUSH_CONTROLS = setOf(EntityCatalog.CONTROL_FIND_PHONE, EntityCatalog.CONTROL_LOCATE)
     }
 }

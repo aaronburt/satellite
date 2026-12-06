@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.UpdateOutcome
+import uk.co.aaronburt.satellite.model.LocationFix
 
 class HomeAssistantMobileAppTest {
 
@@ -242,5 +243,96 @@ class HomeAssistantMobileAppTest {
         assertEquals(UpdateOutcome.RegistrationGone, HomeAssistantMobileApp.parseUpdate(""))
         assertEquals(UpdateOutcome.RegistrationGone, HomeAssistantMobileApp.parseUpdate("  "))
         assertEquals(UpdateOutcome.RegistrationGone, HomeAssistantMobileApp.parseUpdate("<html>"))
+    }
+
+    // --- find my phone ---
+
+    private fun fix(
+        accuracy: Float? = 12.4f,
+        altitude: Double? = null,
+        vertical: Float? = null,
+        speed: Float? = null,
+        bearing: Float? = null
+    ) = LocationFix(
+        latitude = 51.5007,
+        longitude = -0.1246,
+        accuracyMeters = accuracy,
+        altitudeMeters = altitude,
+        verticalAccuracyMeters = vertical,
+        speedMetersPerSecond = speed,
+        bearingDegrees = bearing,
+        timeMillis = 1_700_000_000_000,
+        provider = "gps",
+    )
+
+    @Test
+    fun `the registration and its update tell Home Assistant this phone listens for pushed commands`() {
+        val registration = JSONObject(HomeAssistantMobileApp.registrationBody(info))
+        val update = JSONObject(HomeAssistantMobileApp.updateRegistrationBody(info)).getJSONObject("data")
+
+        assertTrue(registration.getJSONObject("app_data").getBoolean("push_websocket_channel"))
+        assertTrue(
+            "a registration made before local push existed learns about it on its next update",
+            update.getJSONObject("app_data").getBoolean("push_websocket_channel"),
+        )
+    }
+
+    @Test
+    fun `a location update carries the position as a gps pair with its accuracy`() {
+        val body = JSONObject(HomeAssistantMobileApp.updateLocationBody(fix()))
+
+        assertEquals("update_location", body.getString("type"))
+        val data = body.getJSONObject("data")
+        assertEquals(51.5007, data.getJSONArray("gps").getDouble(0), 0.0)
+        assertEquals(-0.1246, data.getJSONArray("gps").getDouble(1), 0.0)
+        assertEquals(12.4, data.getDouble("gps_accuracy"), 0.001)
+    }
+
+    @Test
+    fun `readings the provider did not give are left out, not reported as zero`() {
+        val data = JSONObject(HomeAssistantMobileApp.updateLocationBody(fix())).getJSONObject("data")
+
+        listOf("altitude", "speed", "course", "vertical_accuracy").forEach { assertFalse(it, data.has(it)) }
+    }
+
+    @Test
+    fun `speed, course and vertical accuracy are whole numbers, as Home Assistant requires`() {
+        val data = JSONObject(
+            HomeAssistantMobileApp.updateLocationBody(
+                fix(altitude = 35.5, vertical = 3.6f, speed = 1.6f, bearing = 270.4f),
+            ),
+        ).getJSONObject("data")
+
+        assertEquals(35.5, data.getDouble("altitude"), 0.0)
+        assertEquals(4, data.get("vertical_accuracy"))
+        assertEquals(2, data.get("speed"))
+        assertEquals(270, data.get("course"))
+    }
+
+    @Test
+    fun `negative readings, which Home Assistant refuses, are dropped`() {
+        val data = JSONObject(
+            HomeAssistantMobileApp.updateLocationBody(fix(speed = -1f, bearing = -1f, vertical = -1f)),
+        ).getJSONObject("data")
+
+        listOf("speed", "course", "vertical_accuracy").forEach { assertFalse(it, data.has(it)) }
+    }
+
+    @Test
+    fun `a fix with no accuracy is reported as very inaccurate, never as perfect`() {
+        val data = JSONObject(HomeAssistantMobileApp.updateLocationBody(fix(accuracy = null))).getJSONObject("data")
+
+        assertTrue(data.getDouble("gps_accuracy") >= 10_000)
+    }
+
+    @Test
+    fun `a failed location is an event an automation can trigger on`() {
+        val body = JSONObject(HomeAssistantMobileApp.locateFailedEventBody(info, "permission_denied"))
+
+        assertEquals("fire_event", body.getString("type"))
+        val data = body.getJSONObject("data")
+        assertEquals("satellite_locate_failed", data.getString("event_type"))
+        assertEquals("permission_denied", data.getJSONObject("event_data").getString("reason"))
+        assertEquals("abcd1234", data.getJSONObject("event_data").getString("device_id"))
     }
 }

@@ -105,8 +105,13 @@ when you turn the thumbnail off. If NVIDIA sensors are on, Windows'
 Desktop Duplication and the graphics card shrink the screen instead; the
 full-size frame stays in video memory only while it is shrunk and is never
 copied to normal memory or disk.
-Android's location permission is used to read the Wi-Fi network name on older
-Android versions; Satellite does not read GPS coordinates.
+On Android, the location permission is used to read the Wi-Fi network name.
+It is also used for the optional "Locate phone" control: only if you switch that
+on, and only when Home Assistant asks, the app reads the phone's position once
+and sends it to your Home Assistant (over MQTT, where it is retained on your
+broker until you turn the control off, or through the Home Assistant API). It
+never reads or sends location on its own schedule, and the position is not stored
+on the phone.
 
 The desktop web interface is served by the app and listens on your own computer
 by default. The separate JSON endpoint is off by default. Changing the listening

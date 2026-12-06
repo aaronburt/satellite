@@ -1,5 +1,7 @@
 package uk.co.aaronburt.satellite.discovery
 
+import uk.co.aaronburt.satellite.model.LocateResult
+
 /**
  * The entities the satellite reports by default. Every entry here needs no
  * runtime permission. Permission-gated entities are added in a later pass.
@@ -10,9 +12,15 @@ object EntityCatalog {
     const val CONTROL_VOLUME = "volume_media"
     const val CONTROL_MIC_MUTE = "mic_muted"
     const val CONTROL_REFRESH = "refresh_discovery"
+    const val CONTROL_FIND_PHONE = "find_phone"
+    const val CONTROL_LOCATE = "locate_phone"
 
     /** Key of the sensor that reports how the last refresh request went. */
     const val REFRESH_RESULT = "refresh_result"
+
+    /** Companions of [CONTROL_LOCATE]: the last position, and how the last request went. */
+    const val LOCATION = "location"
+    const val LOCATE_RESULT = "locate_result"
 
     /** Read-only entities, published unconditionally. */
     val entities: List<EntitySpec> = listOf(
@@ -177,6 +185,22 @@ object EntityCatalog {
             entityCategory = "config",
             command = CommandSpec("refresh", CommandSpec.Kind.PRESS),
         ),
+        EntitySpec(
+            key = CONTROL_FIND_PHONE,
+            platform = "switch",
+            name = "Find my phone",
+            icon = "mdi:phone-ring",
+            entityCategory = null,
+            command = CommandSpec("ring", CommandSpec.Kind.ON_OFF),
+        ),
+        EntitySpec(
+            key = CONTROL_LOCATE,
+            platform = "button",
+            name = "Locate phone",
+            icon = "mdi:crosshairs-gps",
+            entityCategory = null,
+            command = CommandSpec("locate", CommandSpec.Kind.PRESS),
+        ),
     )
 
     /** Outcomes the [REFRESH_RESULT] sensor can report. */
@@ -195,6 +219,24 @@ object EntityCatalog {
             icon = "mdi:refresh-circle",
             options = refreshOutcomes,
             requires = CONTROL_REFRESH,
+        ),
+        EntitySpec(
+            key = LOCATION,
+            platform = "device_tracker",
+            name = "Location",
+            icon = "mdi:cellphone-marker",
+            entityCategory = null,
+            requires = CONTROL_LOCATE,
+            jsonAttributes = true,
+        ),
+        EntitySpec(
+            key = LOCATE_RESULT,
+            platform = "sensor",
+            name = "Locate result",
+            deviceClass = "enum",
+            icon = "mdi:crosshairs-question",
+            options = LocateResult.wireValues,
+            requires = CONTROL_LOCATE,
         ),
     )
 

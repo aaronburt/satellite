@@ -104,12 +104,12 @@
     <string name="settings_home_assistant">Home Assistant</string>
     <string name="settings_webhook">Webhook</string>
     <string name="settings_approximate_location">Approximate location</string>
-    <string name="permission_coarse_rationale">Requested together with precise location; only used to read the Wi-Fi network name</string>
+    <string name="permission_coarse_rationale">Requested together with precise location; used to read the Wi-Fi network name and, if you switch on Locate phone, to find the phone</string>
     <string name="settings_sensors">Sensors</string>
     <string name="settings_precise_location">Precise location</string>
-    <string name="permission_fine_rationale">Android hides the Wi-Fi network name from apps without it, so the Wi-Fi sensor reports permission_denied. Location must also be switched on for the device</string>
+    <string name="permission_fine_rationale">Android hides the Wi-Fi network name from apps without it, so the Wi-Fi sensor reports permission_denied. Locate phone needs it too, and answers permission_denied without it. Location must also be switched on for the device</string>
     <string name="settings_background_location">Location all the time</string>
-    <string name="permission_background_rationale">Lets the Wi-Fi network name be read while the app is closed. Choose \"Allow all the time\" in the screen that opens; without it the Wi-Fi sensor reports background_location_needed</string>
+    <string name="permission_background_rationale">Lets the Wi-Fi network name be read, and the phone located, while the app is closed. Choose \"Allow all the time\" in the screen that opens; without it the Wi-Fi sensor and Locate phone report background_location_needed</string>
     <string name="settings_phone_state">Phone state</string>
     <string name="permission_phone_rationale">Reports the mobile carrier; without it the carrier sensor reports permission_denied</string>
     <string name="settings_notifications">Notifications</string>
@@ -147,5 +147,9 @@
     <string name="notifications_empty_apps">No apps found.</string>
     <string name="notifications_not_installed">Not installed</string>
     <string name="permission_notification_access_rationale">Lets Satellite read notifications from the apps you pick under Settings, Notification forwarding, and nothing from any other app. Turn it on in the screen that opens.</string>
+    <string name="dnd_access_title">Do Not Disturb access</string>
+    <string name="permission_dnd_access_rationale">Lets Find my phone switch Do Not Disturb off while the phone rings, so total silence cannot mute the alarm. Do Not Disturb goes back to how it was when the ringing stops. Optional: without it the alarm still rings at full volume unless Do Not Disturb is blocking alarms.</string>
+    <string name="dnd_access_open">Open Do Not Disturb access settings</string>
+    <string name="dnd_access_unavailable">This phone has no Do Not Disturb access screen. Look under Settings, Notifications.</string>
     <string name="settings_special_access">Special access</string>
 </resources>

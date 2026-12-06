@@ -11,11 +11,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_FIND_PHONE
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCATE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_MIC_MUTE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_REFRESH
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.telemetry.AudioControls
+import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.RefusingMicrophoneShadow
 
@@ -26,9 +29,10 @@ class CommandRouterTest {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val audio = AudioControls(context)
     private val topics = Topics("abcd1234")
+    private val findPhone = FakeFindPhone()
 
     private fun router(vararg enabled: String) =
-        CommandRouter(FakeSettingsRepository(enabledControls = enabled.toSet()), audio)
+        CommandRouter(FakeSettingsRepository(enabledControls = enabled.toSet()), audio, findPhone)
 
     private val maxVolume get() = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     private val volume get() = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -117,5 +121,74 @@ class CommandRouterTest {
     fun `enabling refresh does not enable the audio controls`() = runTest {
         assertFalse(router(CONTROL_REFRESH).handle(topics.command("volume"), "100", topics))
         assertFalse(router(CONTROL_REFRESH).handle(topics.command("mute"), "ON", topics))
+    }
+
+    // --- find my phone ---
+
+    @Test
+    fun `ring on starts the alarm when the control is enabled`() = runTest {
+        val accepted = router(CONTROL_FIND_PHONE).handle(topics.command("ring"), "ON", topics)
+
+        assertTrue(accepted)
+        assertEquals(1, findPhone.startCount)
+        assertTrue(findPhone.ringing.value)
+    }
+
+    @Test
+    fun `ring off stops it`() = runTest {
+        val router = router(CONTROL_FIND_PHONE)
+        router.handle(topics.command("ring"), "ON", topics)
+
+        assertTrue(router.handle(topics.command("ring"), "OFF", topics))
+
+        assertEquals(1, findPhone.stopCount)
+        assertFalse(findPhone.ringing.value)
+    }
+
+    @Test
+    fun `ring is ignored when the control is not enabled, both ways`() = runTest {
+        assertFalse(router().handle(topics.command("ring"), "ON", topics))
+        assertFalse(router().handle(topics.command("ring"), "OFF", topics))
+
+        assertEquals(0, findPhone.startCount)
+        assertEquals(0, findPhone.stopCount)
+    }
+
+    @Test
+    fun `enabling locate does not let Home Assistant ring the phone`() = runTest {
+        assertFalse(router(CONTROL_LOCATE).handle(topics.command("ring"), "ON", topics))
+        assertEquals(0, findPhone.startCount)
+    }
+
+    @Test
+    fun `a phone that cannot ring still accepts the command, and reports that it is not ringing`() = runTest {
+        findPhone.canRing = false
+        val router = router(CONTROL_FIND_PHONE)
+
+        assertTrue(router.handle(topics.command("ring"), "ON", topics))
+
+        assertFalse(router.ringing.value)
+    }
+
+    @Test
+    fun `locate is accepted only when its control is enabled`() = runTest {
+        assertTrue(router(CONTROL_LOCATE).handle(topics.command("locate"), "PRESS", topics))
+        assertFalse(router().handle(topics.command("locate"), "PRESS", topics))
+        assertFalse(router(CONTROL_FIND_PHONE).handle(topics.command("locate"), "PRESS", topics))
+    }
+
+    @Test
+    fun `accepting a locate command does not itself read the location`() = runTest {
+        router(CONTROL_LOCATE).handle(topics.command("locate"), "PRESS", topics)
+
+        assertEquals(0, findPhone.locateCount)
+    }
+
+    @Test
+    fun `commands that arrive by push run the same gated way as those from MQTT`() = runTest {
+        assertTrue(router(CONTROL_FIND_PHONE).execute(SatelliteCommand.SetRinging(true)))
+        assertFalse(router().execute(SatelliteCommand.SetRinging(true)))
+        assertTrue(router(CONTROL_LOCATE).execute(SatelliteCommand.Locate))
+        assertFalse(router().execute(SatelliteCommand.Locate))
     }
 }

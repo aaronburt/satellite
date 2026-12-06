@@ -41,6 +41,7 @@ import uk.co.aaronburt.satellite.mqtt.HiveMqttClient
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.TestDispatchers
 import uk.co.aaronburt.satellite.testing.setBattery
@@ -121,7 +122,7 @@ class HomeAssistantSmokeTest {
             client = client,
             settingsRepository = settings,
             telemetry = DeviceStateReader(context, audio),
-            commandRouter = CommandRouter(settings, audio),
+            commandRouter = CommandRouter(settings, audio, FakeFindPhone()),
             audioControls = audio,
             status = ReporterStatus(),
             context = context,
@@ -267,6 +268,7 @@ class HomeAssistantSmokeTest {
             telemetry = DeviceStateReader(context, audio),
             status = ReporterStatus(),
             dispatchers = TestDispatchers(Dispatchers.IO),
+            commandRouter = CommandRouter(settings, audio, FakeFindPhone()),
             context = context,
             appScope = scope,
         )

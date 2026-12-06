@@ -106,9 +106,12 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
     // tracked on its own and does not count towards the runtime permissions above.
     var notificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
 
+    var doNotDisturbAccess by remember { mutableStateOf(DoNotDisturbAccess.isGranted(context)) }
+
     LifecycleResumeEffect(Unit) {
         granted = permissions.associate { it.permission to context.isGranted(it.permission) }
         notificationAccess = NotificationAccess.isGranted(context)
+        doNotDisturbAccess = DoNotDisturbAccess.isGranted(context)
         onPauseOrDispose { }
     }
 
@@ -174,14 +177,25 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
 
         SectionLabel(stringResource(R.string.settings_special_access))
         ElevatedCard {
-            NotificationAccessRow(
-                granted = notificationAccess,
-                onOpen = {
-                    if (!NotificationAccess.openSettings(context)) {
-                        Toast.makeText(context, R.string.notifications_access_unavailable, Toast.LENGTH_LONG).show()
-                    }
-                },
-            )
+            Column(Modifier.fillMaxWidth()) {
+                NotificationAccessRow(
+                    granted = notificationAccess,
+                    onOpen = {
+                        if (!NotificationAccess.openSettings(context)) {
+                            Toast.makeText(context, R.string.notifications_access_unavailable, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                DoNotDisturbAccessRow(
+                    granted = doNotDisturbAccess,
+                    onOpen = {
+                        if (!DoNotDisturbAccess.openSettings(context)) {
+                            Toast.makeText(context, R.string.dnd_access_unavailable, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                )
+            }
         }
 
         SectionLabel(stringResource(R.string.settings_battery))
@@ -294,6 +308,37 @@ private fun NotificationAccessRow(granted: Boolean, onOpen: () -> Unit) {
         }
         Button(onClick = onOpen, modifier = Modifier.testTag("permissions_notification_access")) {
             Text(stringResource(R.string.notifications_access_open))
+        }
+    }
+}
+
+/** Do Not Disturb access: the status, and the way to the system screen where it is switched on. */
+@Composable
+private fun DoNotDisturbAccessRow(granted: Boolean, onOpen: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column {
+            Text(stringResource(R.string.dnd_access_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.permission_dnd_access_rationale),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (granted) {
+            Text(
+                text = stringResource(R.string.settings_granted),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        Button(onClick = onOpen, modifier = Modifier.testTag("permissions_dnd_access")) {
+            Text(stringResource(R.string.dnd_access_open))
         }
     }
 }

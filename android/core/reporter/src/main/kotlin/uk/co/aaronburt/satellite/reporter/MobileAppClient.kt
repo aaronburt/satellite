@@ -8,6 +8,8 @@ import uk.co.aaronburt.satellite.discovery.HomeAssistantNotifications
 import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.LocateFailure
+import uk.co.aaronburt.satellite.model.LocationFix
 import uk.co.aaronburt.satellite.model.NotificationAction
 import uk.co.aaronburt.satellite.model.NotificationEvent
 import uk.co.aaronburt.satellite.model.TlsSettings
@@ -20,6 +22,7 @@ import uk.co.aaronburt.satellite.model.TlsSettings
  * It holds no state of its own. The caller keeps the [HomeAssistantRegistration] and decides what
  * to do when a call fails; this only reports what Home Assistant said.
  */
+@Suppress("TooManyFunctions") // one small function per call of the protocol
 internal class MobileAppClient(private val poster: JsonPoster) {
 
     sealed interface RegisterResult {
@@ -143,6 +146,25 @@ internal class MobileAppClient(private val poster: JsonPoster) {
             !created.ok -> SyncResult.Failed(created)
             else -> null
         }
+    }
+
+    /** Sets where the phone is, which moves its device tracker. */
+    suspend fun sendLocation(registration: HomeAssistantRegistration, fix: LocationFix, tls: TlsSettings): SyncResult =
+        syncResult(hook(registration, HomeAssistantMobileApp.updateLocationBody(fix), tls))
+
+    /** Tells Home Assistant a requested location could not be read, and why. */
+    suspend fun sendLocateFailure(
+        registration: HomeAssistantRegistration,
+        device: DeviceInfo,
+        reason: LocateFailure,
+        tls: TlsSettings
+    ): SyncResult =
+        syncResult(hook(registration, HomeAssistantMobileApp.locateFailedEventBody(device, reason.wire), tls))
+
+    private fun syncResult(result: PostResult): SyncResult = when {
+        result.code == HTTP_NOT_FOUND || result.code == HTTP_GONE -> SyncResult.RegistrationGone
+        !result.ok -> SyncResult.Failed(result)
+        else -> SyncResult.Delivered
     }
 
     /** Tells Home Assistant the device's current name and versions. Best effort. */

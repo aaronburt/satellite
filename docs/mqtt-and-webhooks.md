@@ -161,6 +161,8 @@ included by the catalog; controllable entities are added only after opt-in.
 | `volume` | Integer from `0` to `100` | `volume_media` |
 | `mute` | `ON` or `OFF` (case-insensitive) | `mic_muted` |
 | `refresh` | `PRESS` (case-insensitive) | `refresh_discovery` |
+| `ring` | `ON` or `OFF` (case-insensitive) | `find_phone` |
+| `locate` | `PRESS` (case-insensitive) | `locate_phone` |
 
 After accepting a command, the app republishes observed state. Acceptance does
 not guarantee Android applied the change; OEM restrictions can refuse it.
@@ -176,6 +178,9 @@ only the states were accepted, `failed` when neither was. Presses that arrive
 while a refresh is running, or within two seconds of it finishing, are dropped
 rather than queued. While the broker is unreachable no press can arrive, so a
 `failed` result only appears for broker rejections.
+
+**Find my phone.** Two opt-in controls, both off by default and both usable over
+MQTT or the Home Assistant transport; see [Find my phone](#find-my-phone-android).
 
 The authoritative definitions are
 [`Topics.kt`](../android/core/discovery/src/main/kotlin/uk/co/aaronburt/satellite/discovery/Topics.kt),
@@ -333,7 +338,9 @@ Things to know:
 
 - Only read-only `sensor` and `binary_sensor` entities are reported. Controls
   (volume, microphone mute, refresh) and the update entity need MQTT, because
-  the mobile app webhook cannot send commands back to this app.
+  the mobile app webhook cannot send commands back to this app. The exception is
+  [Find my phone](#find-my-phone-android), which Home Assistant reaches through its
+  local push channel.
 - Enum sensors (charger type, network type, and so on) are reported as plain
   text sensors: the API cannot declare an enum's options.
 - If the registration is removed in Home Assistant (delete the device under
@@ -349,6 +356,99 @@ Things to know:
   is retried with the original values, and a rejected request (for example `401`
   for a revoked token when registering) is not retried.
 - Mutual TLS applies to every call, registration included.
+
+## Find my phone (Android)
+
+Two opt-in controls on the Entities screen, both **off by default**. While one is
+off the app ignores its command, reads no location, and (on the Home Assistant
+transport) holds no connection open for it.
+
+| Control | Does | Needs |
+| --- | --- | --- |
+| **Find my phone** (`find_phone`) | Rings the phone, looping, on the **alarm** stream at full volume (silent and vibrate modes do not mute that stream), until it is stopped | nothing; optionally *Do Not Disturb access* |
+| **Locate phone** (`locate_phone`) | Reads the phone's position once and reports it to Home Assistant | precise location, *Allow all the time*, and the device Location switch on |
+
+**Stopping.** From Home Assistant, from the **Stop** button of the notification the
+phone shows while it rings (reachable on the lock screen), by switching the control
+off, or by pausing reporting. A forgotten ring ends by itself after **10 minutes**.
+Ringing again while it rings restarts that time. The alarm volume and Do Not
+Disturb setting are put back when it stops. With *Do Not Disturb access* granted
+(Permissions tab, Special access) the app lifts Do Not Disturb while ringing, so
+"total silence" cannot mute the alarm; without it the alarm still rings in every
+mode that lets alarms through.
+
+**Locating.** All enabled providers (GPS, network, fused) are asked at once, and
+the most accurate fix within 30 s wins; a fix within 30 m ends the wait early. If
+nothing is measured in time, a position the system remembers from the last half
+hour is used and keeps its own timestamp. Otherwise the result says why: the
+`locate_result` value is one of `ok`, `permission_denied`,
+`background_location_needed`, `location_off` or `timed_out`. The location is read
+only when asked, never on the periodic update.
+
+### Over MQTT
+
+| Entity | Platform | Topic |
+| --- | --- | --- |
+| Find my phone | `switch` | command `<base>/cmd/ring` (`ON`/`OFF`), state `<base>/state/find_phone` (`ON`/`OFF`, also follows stops made on the phone) |
+| Locate phone | `button` | command `<base>/cmd/locate` (`PRESS`) |
+| Location | `device_tracker` | `json_attributes_topic` `<base>/state/location`, retained |
+| Locate result | `sensor` (`enum`) | `<base>/state/locate_result`, retained |
+
+The tracker and result sensor exist only while *Locate phone* is on, and their
+retained values are cleared when it is turned off. The position is **retained on
+your broker** so Home Assistant still has the last known position after it
+restarts. The payload is the JSON object a Home Assistant MQTT `device_tracker`
+reads, and Home Assistant works out the zone itself:
+
+```json
+{"latitude":51.5007,"longitude":-0.1246,"gps_accuracy":8.5,"altitude":12.0,
+ "speed":1.5,"bearing":90.0,"fix_time":1700000000000,"provider":"gps"}
+```
+
+`altitude`, `speed`, `bearing` and `gps_accuracy` are left out when the provider
+gave none. `fix_time` is when the position was measured, in Unix milliseconds.
+
+### Over the Home Assistant transport
+
+The mobile app webhook cannot send commands to the phone, so Home Assistant
+reaches it through the mobile app integration's **local push channel**, the
+channel the official companion apps use when they have no Google push service:
+
+1. The registration (and, for phones registered earlier, the next
+   `update_registration`) carries `app_data.push_websocket_channel: true`. That
+   makes the phone a `notify.mobile_app_<phone>` target.
+2. While *Find my phone* or *Locate phone* is on, the app opens
+   `<url>/api/websocket` (`wss://` for HTTPS, with the same mutual TLS settings),
+   authenticates with the long-lived token and subscribes with
+   `mobile_app/push_notification_channel` and `support_confirm`. Each push is
+   confirmed with `mobile_app/push_notification_confirm`. A dropped connection is
+   reopened after 2 s, doubling to 5 minutes. The foreground service keeps it alive.
+3. Satellite reads the **message** of each notification sent to the phone as a
+   command, case-insensitively, and shows nothing:
+
+| `message` | Does | Needs |
+| --- | --- | --- |
+| `ring_phone` | starts the alarm | *Find my phone* on |
+| `stop_ringing` | stops it | *Find my phone* on |
+| `request_location_update` | reports the position (the same message the official apps use) | *Locate phone* on |
+
+```yaml
+action: notify.mobile_app_pixel_8
+data:
+  message: ring_phone
+```
+
+4. The position goes back through the webhook's **`update_location`**, which moves
+   the phone's device tracker (`gps`, `gps_accuracy`, and `altitude`, `speed`,
+   `course`, `vertical_accuracy` when known). If no position could be read the
+   app fires a `satellite_locate_failed` event with `data.reason` (the same values
+   as `locate_result`), which an automation can notify on.
+
+Limits of this path: the phone must be online with the app's service running (no
+Google push fallback, so a phone whose app was killed or has no connection cannot
+be reached), the ring state is not reported back to Home Assistant (there is no
+switch to read), and the **webhook transport** has no way to receive commands, so
+neither control does anything there.
 
 ## Mutual TLS (Android)
 

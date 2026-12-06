@@ -37,6 +37,7 @@ import uk.co.aaronburt.satellite.reporter.SatelliteReporter
 import uk.co.aaronburt.satellite.reporter.WebhookReporter
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.FakeSystemKeys
@@ -118,7 +119,7 @@ class SettingsViewModelTest {
                 client,
                 settings,
                 telemetry,
-                CommandRouter(settings, audio),
+                CommandRouter(settings, audio, FakeFindPhone()),
                 audio,
                 status,
                 context,
@@ -137,11 +138,13 @@ class SettingsViewModelTest {
                 telemetry,
                 status,
                 TestDispatchers(main.dispatcher),
+                CommandRouter(settings, audio, FakeFindPhone()),
                 context,
                 backgroundScope,
             ),
             connectionManager = MqttConnectionManager(client, settings, backgroundScope),
             status = status,
+            findPhone = FakeFindPhone(),
             appScope = backgroundScope,
         )
         return SettingsViewModel(

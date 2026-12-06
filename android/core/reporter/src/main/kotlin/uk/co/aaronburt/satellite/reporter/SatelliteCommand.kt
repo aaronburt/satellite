@@ -9,6 +9,12 @@ sealed interface SatelliteCommand {
 
     /** Republish discovery and state; the command a Home Assistant button sends. */
     data object RefreshDiscovery : SatelliteCommand
+
+    /** Start or stop the "find my phone" alarm. */
+    data class SetRinging(val ringing: Boolean) : SatelliteCommand
+
+    /** Work out where the phone is and report it; the command a Home Assistant button sends. */
+    data object Locate : SatelliteCommand
 }
 
 /**
@@ -30,17 +36,26 @@ object CommandParser {
                     ?.takeIf { it in VOLUME_RANGE }
                     ?.let { SatelliteCommand.SetVolume(it) }
 
-            "mute" -> when (value.uppercase()) {
-                "ON" -> SatelliteCommand.SetMicrophoneMuted(true)
-                "OFF" -> SatelliteCommand.SetMicrophoneMuted(false)
-                else -> null
-            }
+            "mute" -> onOff(value)?.let { SatelliteCommand.SetMicrophoneMuted(it) }
 
-            "refresh" -> SatelliteCommand.RefreshDiscovery.takeIf { value.uppercase() == "PRESS" }
+            "refresh" -> SatelliteCommand.RefreshDiscovery.takeIf { isPress(value) }
+
+            "ring" -> onOff(value)?.let { SatelliteCommand.SetRinging(it) }
+
+            "locate" -> SatelliteCommand.Locate.takeIf { isPress(value) }
 
             else -> null
         }
     }
+
+    /** `ON` is true, `OFF` is false, anything else is not a switch payload. */
+    private fun onOff(value: String): Boolean? = when (value.uppercase()) {
+        "ON" -> true
+        "OFF" -> false
+        else -> null
+    }
+
+    private fun isPress(value: String) = value.uppercase() == "PRESS"
 
     private val VOLUME_RANGE = 0..100
 }

@@ -15,6 +15,12 @@ import uk.co.aaronburt.satellite.common.coroutines.DefaultDispatchersProvider
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.DataStoreSettingsRepository
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
+import uk.co.aaronburt.satellite.findphone.AlarmSound
+import uk.co.aaronburt.satellite.findphone.AndroidAlarmSound
+import uk.co.aaronburt.satellite.findphone.AndroidLocationFinder
+import uk.co.aaronburt.satellite.findphone.DefaultFindPhone
+import uk.co.aaronburt.satellite.findphone.FindPhone
+import uk.co.aaronburt.satellite.findphone.LocationFinder
 import uk.co.aaronburt.satellite.mqtt.HiveMqttClient
 import uk.co.aaronburt.satellite.mqtt.MqttClient
 
@@ -39,4 +45,16 @@ object AppModule {
     @Provides
     @Singleton
     fun provideMqttClient(impl: HiveMqttClient): MqttClient = impl
+
+    @Provides
+    @Singleton
+    fun provideAlarmSound(impl: AndroidAlarmSound): AlarmSound = impl
+
+    @Provides
+    @Singleton
+    fun provideLocationFinder(impl: AndroidLocationFinder): LocationFinder = impl
+
+    @Provides
+    @Singleton
+    fun provideFindPhone(impl: DefaultFindPhone): FindPhone = impl
 }

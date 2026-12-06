@@ -64,4 +64,25 @@ class CommandParserTest {
         assertNull(CommandParser.parse(topics.command("refresh"), "ON", topics))
         assertNull(CommandParser.parse(topics.command("refresh"), "", topics))
     }
+
+    @Test
+    fun `parses ring on and off, case-insensitively`() {
+        assertEquals(SatelliteCommand.SetRinging(true), CommandParser.parse(topics.command("ring"), "ON", topics))
+        assertEquals(SatelliteCommand.SetRinging(false), CommandParser.parse(topics.command("ring"), " off ", topics))
+    }
+
+    @Test
+    fun `rejects any other ring payload`() {
+        listOf("", "PRESS", "1", "true", "ring").forEach {
+            assertNull(it, CommandParser.parse(topics.command("ring"), it, topics))
+        }
+    }
+
+    @Test
+    fun `parses a locate press and nothing else`() {
+        assertEquals(SatelliteCommand.Locate, CommandParser.parse(topics.command("locate"), "PRESS", topics))
+        assertEquals(SatelliteCommand.Locate, CommandParser.parse(topics.command("locate"), "press", topics))
+        assertNull(CommandParser.parse(topics.command("locate"), "ON", topics))
+        assertNull(CommandParser.parse(topics.command("locate"), "", topics))
+    }
 }

@@ -41,6 +41,8 @@ data class CommandSpec(val action: String, val kind: Kind) {
  * @property min inclusive minimum for `number` platforms
  * @property max inclusive maximum for `number` platforms
  * @property step increment for `number` platforms
+ * @property jsonAttributes the entity is driven by a JSON object published on its state topic
+ *   (`device_tracker`: latitude, longitude, accuracy) rather than by a plain state
  */
 data class EntitySpec(
     val key: String,
@@ -56,7 +58,8 @@ data class EntitySpec(
     val min: Int? = null,
     val max: Int? = null,
     val step: Int? = null,
-    val requires: String? = null
+    val requires: String? = null,
+    val jsonAttributes: Boolean = false
 ) {
     /** Controllable entities are opt-in and off by default. */
     val isControl: Boolean get() = command != null

@@ -72,6 +72,22 @@ object TlsFactory {
         return context.socketFactory
     }
 
+    /**
+     * The same TLS setup for a client that wants the trust manager as well as the socket factory
+     * (OkHttp does), or `null` when [settings] is empty and the platform default should be used.
+     */
+    fun clientSsl(settings: TlsSettings, systemKeys: SystemKeys = SystemKeys.Unavailable): ClientSsl? {
+        if (settings.isEmpty) return null
+        val trustManager = trustManagerFactory(settings)?.trustManagers?.filterIsInstance<X509TrustManager>()
+            ?.firstOrNull() ?: platformTrustManager()
+        val context = SSLContext.getInstance("TLS")
+        context.init(keyManagerFactory(settings, systemKeys)?.keyManagers, arrayOf(trustManager), null)
+        return ClientSsl(context.socketFactory, trustManager)
+    }
+
+    /** What a client needs to speak TLS with [TlsSettings]. */
+    class ClientSsl(val socketFactory: SSLSocketFactory, val trustManager: X509TrustManager)
+
     private fun platformTrustManager(): X509TrustManager =
         TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).run {
             init(null as KeyStore?)
