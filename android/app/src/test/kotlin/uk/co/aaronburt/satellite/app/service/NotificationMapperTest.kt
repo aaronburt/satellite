@@ -100,12 +100,18 @@ class NotificationMapperTest {
 
     @Test
     fun `huge content is cut`() {
-        val event = posted(
-            builder()
-                .setContentTitle("t".repeat(NotificationMapper.MAX_TITLE_LENGTH * 4))
-                .setContentText("x".repeat(NotificationMapper.MAX_TEXT_LENGTH * 4))
-                .build(),
+        // Notification.Builder itself shortens long text (to 1024 characters on recent Android), so
+        // put the huge values straight into the extras, as an app that builds its own can.
+        val notification = builder().setContentTitle("x").setContentText("x").build()
+        notification.extras.putCharSequence(
+            Notification.EXTRA_TITLE,
+            "t".repeat(NotificationMapper.MAX_TITLE_LENGTH * 4),
         )
+        notification.extras.putCharSequence(
+            Notification.EXTRA_TEXT,
+            "x".repeat(NotificationMapper.MAX_TEXT_LENGTH * 4),
+        )
+        val event = posted(notification)
 
         assertEquals(NotificationMapper.MAX_TITLE_LENGTH, event.title.length)
         assertEquals(NotificationMapper.MAX_TEXT_LENGTH, event.text.length)
