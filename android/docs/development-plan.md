@@ -132,7 +132,7 @@ Let `<base>` = `satellite/<device_id>` (configurable prefix, default `satellite`
 | `interactive` | binary_sensor | — | diagnostic | PowerManager.isInteractive | — |
 | `app_version` | sensor | — | diagnostic | PackageInfo | — |
 | `android_version` | sensor | — | diagnostic | Build.VERSION | — |
-| `uptime` | sensor | `duration` (s) | diagnostic | SystemClock.elapsedRealtime | — |
+| `last_boot` | sensor | `timestamp` | diagnostic | now − SystemClock.elapsedRealtime | — |
 | `network_transport` | sensor | `enum` | diagnostic | ConnectivityManager | — |
 | `ip_address` | sensor | — | diagnostic | LinkProperties | — |
 | `wifi_ssid` | sensor | — | diagnostic | WifiManager (permission-gated) | — |

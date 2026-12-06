@@ -117,6 +117,25 @@ class HomeAssistantMobileAppTest {
     }
 
     @Test
+    fun `storage is registered in gigabytes and sent as a number`() {
+        val data = registerBody("storage_free", "181.39").getJSONObject("data")
+
+        assertEquals("GB", data.getString("unit_of_measurement"))
+        assertEquals("data_size", data.getString("device_class"))
+        assertEquals(181.39, data.getDouble("state"), 0.0)
+    }
+
+    @Test
+    fun `last boot is registered as a timestamp and sent as text`() {
+        val data = registerBody("last_boot", "2026-12-04T08:12:31Z").getJSONObject("data")
+
+        assertEquals("timestamp", data.getString("device_class"))
+        assertEquals("2026-12-04T08:12:31Z", data.getString("state"))
+        assertFalse(data.has("unit_of_measurement"))
+        assertFalse(data.has("state_class"))
+    }
+
+    @Test
     fun `the name is just the entity's, because Home Assistant prefixes the device name`() {
         assertEquals("Battery", registerBody("battery", "87").getJSONObject("data").getString("name"))
     }

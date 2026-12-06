@@ -111,6 +111,41 @@ class DiscoveryPayloadBuilderTest {
         assertEquals(1, stub.length())
     }
 
+    @Test
+    fun `a retired sensor is stubbed so Home Assistant removes it`() {
+        val payload = DiscoveryPayloadBuilder.build(
+            deviceId = "abcd1234",
+            deviceName = "Satellite-1A2B",
+            manufacturer = "Google",
+            model = "Pixel 8",
+            appVersion = "0.1.0",
+            androidVersion = "16",
+            stubControls = EntityCatalog.retiredSensorKeys,
+        )
+        val components = JSONObject(payload).getJSONObject("components")
+
+        val stub = components.getJSONObject("uptime")
+        assertEquals("sensor", stub.getString("platform"))
+        assertEquals(1, stub.length())
+        assertTrue(components.has("last_boot"))
+    }
+
+    @Test
+    fun `storage is published in gigabytes and last boot as a timestamp`() {
+        val components = json.getJSONObject("components")
+
+        val storage = components.getJSONObject("storage_free")
+        assertEquals("data_size", storage.getString("device_class"))
+        assertEquals("GB", storage.getString("unit_of_measurement"))
+        assertEquals("measurement", storage.getString("state_class"))
+
+        val boot = components.getJSONObject("last_boot")
+        assertEquals("timestamp", boot.getString("device_class"))
+        assertFalse(boot.has("unit_of_measurement"))
+        assertFalse(boot.has("state_class"))
+        assertFalse(components.has("uptime"))
+    }
+
     private fun build(enabled: Set<String> = emptySet(), stubs: Set<String> = emptySet()) = JSONObject(
         DiscoveryPayloadBuilder.build(
             deviceId = "abcd1234",

@@ -55,10 +55,20 @@ internal class MobileAppClient(private val poster: JsonPoster) {
         )
     }
 
-    /** Sends every reading, creating the entities Home Assistant does not know yet. */
-    suspend fun sync(registration: HomeAssistantRegistration, readings: List<Reading>, tls: TlsSettings): SyncResult {
+    /**
+     * Sends every reading, creating the entities Home Assistant does not know yet. With
+     * [refreshSensors], every sensor is also registered again afterwards: Home Assistant updates the
+     * unit, device class, name and icon of one it already has, which is how a changed unit (storage
+     * went from bytes to gigabytes) reaches an install that registered the old one.
+     */
+    suspend fun sync(
+        registration: HomeAssistantRegistration,
+        readings: List<Reading>,
+        tls: TlsSettings,
+        refreshSensors: Boolean = false
+    ): SyncResult {
         val update = hook(registration, HomeAssistantMobileApp.updateStatesBody(readings), tls)
-        return when {
+        val result = when {
             update.code == HTTP_NOT_FOUND || update.code == HTTP_GONE -> SyncResult.RegistrationGone
             !update.ok -> SyncResult.Failed(update)
             else -> when (val outcome = HomeAssistantMobileApp.parseUpdate(update.body)) {
@@ -66,6 +76,19 @@ internal class MobileAppClient(private val poster: JsonPoster) {
                 UpdateOutcome.RegistrationGone -> SyncResult.RegistrationGone
                 is UpdateOutcome.Partial -> registerMissing(registration, readings, outcome, tls)
             }
+        }
+        if (refreshSensors && result == SyncResult.Delivered) refreshSensors(registration, readings, tls)
+        return result
+    }
+
+    /** Best effort: the states are already delivered, so a failure here is simply tried again next run. */
+    private suspend fun refreshSensors(
+        registration: HomeAssistantRegistration,
+        readings: List<Reading>,
+        tls: TlsSettings
+    ) {
+        for (reading in readings) {
+            if (!hook(registration, HomeAssistantMobileApp.registerSensorBody(reading), tls).ok) return
         }
     }
 

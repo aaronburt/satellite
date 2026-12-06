@@ -20,6 +20,8 @@ import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Duration
+import java.time.Instant
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -33,6 +35,10 @@ class DeviceStateReader @Inject constructor(
     @ApplicationContext private val context: Context,
     private val audioControls: AudioControls
 ) {
+
+    /** The last boot time reported, so clock jitter does not change it on every read. */
+    @Volatile
+    private var lastBoot: Instant? = null
 
     @Suppress("InlinedApi")
     fun read(): Map<String, String> {
@@ -93,7 +99,13 @@ class DeviceStateReader @Inject constructor(
         }.getOrNull()
         values["app_version"] = versionName ?: "unknown"
         values["android_version"] = Build.VERSION.RELEASE ?: "unknown"
-        values["uptime"] = (SystemClock.elapsedRealtime() / 1000).toString()
+        val boot = BootTime.stable(
+            previous = lastBoot,
+            now = Instant.now(),
+            elapsedSinceBoot = Duration.ofMillis(SystemClock.elapsedRealtime()),
+        )
+        lastBoot = boot
+        values["last_boot"] = BootTime.format(boot)
     }
 
     private fun readNetwork(values: MutableMap<String, String>) {
@@ -139,7 +151,7 @@ class DeviceStateReader @Inject constructor(
     private fun readStorage(values: MutableMap<String, String>) {
         runCatching {
             val statFs = StatFs(Environment.getDataDirectory().path)
-            values["storage_free"] = statFs.availableBytes.toString()
+            values["storage_free"] = DataSizes.gigabytes(statFs.availableBytes)
         }
     }
 

@@ -107,6 +107,24 @@ class SatelliteReporterTest {
     }
 
     @Test
+    fun `a sensor dropped by this version is removed from Home Assistant and its state cleared`() = runTest {
+        startReporter()
+        connect()
+
+        val (stub, full) = client.publishesTo(topics.discovery).map {
+            JSONObject(it.payload).getJSONObject("components")
+        }
+        assertEquals("sensor", stub.getJSONObject("uptime").getString("platform"))
+        assertEquals(1, stub.getJSONObject("uptime").length())
+        assertFalse(full.has("uptime"))
+        assertTrue(full.has("last_boot"))
+
+        val cleared = client.publishesTo(topics.state("uptime")).single()
+        assertEquals("", cleared.payload)
+        assertTrue(cleared.retain)
+    }
+
+    @Test
     fun `on connect publishes the device state, retained, with an hour's expiry`() = runTest {
         startReporter()
         connect()

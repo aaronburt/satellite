@@ -1,5 +1,8 @@
 package uk.co.aaronburt.satellite.feature.entities
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.telemetry.ConnectivityReadings
@@ -14,8 +17,8 @@ internal object EntityFormatter {
             if (raw == "ON") "On" else "Off"
         "battery" -> "$raw%"
         "battery_temperature" -> "$raw \u00b0C"
-        "uptime" -> formatDuration(raw.toLongOrNull())
-        "storage_free" -> formatBytes(raw.toLongOrNull())
+        "last_boot" -> formatBootTime(raw)
+        "storage_free" -> formatGigabytes(raw.toDoubleOrNull())
         "wifi_ssid", "carrier" -> networkValue(raw)
         else -> raw.replaceFirstChar { it.uppercase() }
     }
@@ -39,19 +42,18 @@ internal object EntityFormatter {
         else -> NO_VALUE
     }
 
-    fun formatDuration(seconds: Long?): String {
-        if (seconds == null) return "unknown"
-        val hours = seconds / 3_600
-        val minutes = (seconds % 3_600) / 60
-        return when {
-            hours > 0 -> "${hours}h ${minutes}m"
-            minutes > 0 -> "${minutes}m"
-            else -> "${seconds}s"
-        }
-    }
+    /** The boot timestamp as "Fri 4 Dec, 08:12" in the phone's time zone. */
+    fun formatBootTime(
+        raw: String,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault()
+    ): String = runCatching {
+        DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", locale).withZone(zone).format(Instant.parse(raw))
+    }.getOrDefault("unknown")
 
-    fun formatBytes(bytes: Long?): String {
-        if (bytes == null) return "unknown"
-        return String.format(Locale.UK, "%.1f GB", bytes / 1_000_000_000.0)
+    /** [gigabytes] as published (already in GB), shown with one decimal. */
+    fun formatGigabytes(gigabytes: Double?): String {
+        if (gigabytes == null) return "unknown"
+        return String.format(Locale.UK, "%.1f GB", gigabytes)
     }
 }
