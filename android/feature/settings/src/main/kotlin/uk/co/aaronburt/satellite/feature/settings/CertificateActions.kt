@@ -3,14 +3,13 @@ package uk.co.aaronburt.satellite.feature.settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -149,7 +148,12 @@ private fun CertificateRow(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.testTag("${entry.tag}_name"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Wraps onto a second line on narrow screens rather than squeezing a button's label.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             OutlinedButton(onClick = onPick, enabled = enabled, modifier = Modifier.testTag("${entry.tag}_import")) {
                 Text(stringResource(if (entry.hasValue) R.string.settings_replace_certificate else entry.importLabel))
             }
