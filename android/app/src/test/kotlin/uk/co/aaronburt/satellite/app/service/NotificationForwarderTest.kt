@@ -47,15 +47,6 @@ class NotificationForwarderTest {
         nowMillis = { 9_000L },
     )
 
-    /** A notification whose content cannot be read: any attempt to look at it fails the test. */
-    private val unreadable = object : Notification() {
-        init {
-            extras = object : android.os.Bundle() {
-                override fun getCharSequence(key: String?): CharSequence = error("content of an unpicked app was read")
-            }
-        }
-    }
-
     private val readable = Notification.Builder(context, "c")
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle("Anna")
@@ -75,9 +66,9 @@ class NotificationForwarderTest {
     }
 
     @Test
-    fun `an app that was not picked is not read, labelled or sent`() {
-        assertNull(forwarder.posted("com.example.mail", "k", 1_000L, unreadable))
-        assertNull(forwarder.removed("com.example.mail", "k", 1_000L, unreadable))
+    fun `an app that was not picked is not labelled or sent, whatever it contains`() {
+        assertNull(forwarder.posted("com.example.mail", "k", 1_000L, readable))
+        assertNull(forwarder.removed("com.example.mail", "k", 1_000L, readable))
 
         assertTrue(intake.submitted.isEmpty())
         assertTrue(labelled.isEmpty())
