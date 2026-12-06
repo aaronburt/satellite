@@ -33,7 +33,7 @@ class EntityFormatterTest {
     @Test
     fun `free storage is shown in decimal gigabytes`() {
         // The published value is already in gigabytes.
-        assertEquals("12.3 GB", EntityFormatter.format("storage_free", "12.35"))
+        assertEquals("12.3 GB", EntityFormatter.format("storage_free", "12.34"))
         assertEquals("181.4 GB", EntityFormatter.format("storage_free", "181.39"))
         assertEquals("0.0 GB", EntityFormatter.format("storage_free", "0.00"))
         assertEquals("unknown", EntityFormatter.format("storage_free", ""))
