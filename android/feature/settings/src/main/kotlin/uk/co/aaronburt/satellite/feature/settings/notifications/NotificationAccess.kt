@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import androidx.core.app.NotificationManagerCompat
 
 /**
  * Notification access: the special permission that lets the app's notification listener see other
@@ -17,9 +16,15 @@ object NotificationAccess {
     /** The listener service Android binds once access is granted. Kept in step with the app module by its tests. */
     const val LISTENER_CLASS_NAME = "uk.co.aaronburt.satellite.app.service.SatelliteNotificationListener"
 
+    private const val ENABLED_LISTENERS = "enabled_notification_listeners"
+
     /** Whether the user has switched notification access on for this app. */
-    fun isGranted(context: Context): Boolean =
-        context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
+    fun isGranted(context: Context): Boolean {
+        // Read the setting directly: NotificationManagerCompat.getEnabledListenerPackages keeps the last
+        // answer in a static cache and returns it again when the setting is missing.
+        val enabled = Settings.Secure.getString(context.contentResolver, ENABLED_LISTENERS).orEmpty()
+        return enabled.split(':').any { ComponentName.unflattenFromString(it)?.packageName == context.packageName }
+    }
 
     /**
      * Where to send the user. On Android 11 and later that is this app's own entry (so the toggle is

@@ -38,9 +38,15 @@ class PackageManagerAppsSource(private val context: Context, private val dispatc
             packages.queryIntentActivities(launcher, 0)
         }
         resolved
-            .map { InstalledApp(it.activityInfo.packageName, it.loadLabel(packages).toString().trim()) }
-            .filter { it.packageName != context.packageName }
-            .distinctBy { it.packageName }
-            .map { if (it.label.isBlank()) it.copy(label = it.packageName) else it }
+            .filter { it.activityInfo.packageName != context.packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .map { info ->
+                val packageName = info.activityInfo.packageName
+                // With no label of its own Android falls back to the activity's class name, which means nothing
+                // to a person; the application id at least says which app it is.
+                val label = info.loadLabel(packages).toString().trim()
+                val nameless = label.isBlank() || label == info.activityInfo.name
+                InstalledApp(packageName, if (nameless) packageName else label)
+            }
     }
 }
