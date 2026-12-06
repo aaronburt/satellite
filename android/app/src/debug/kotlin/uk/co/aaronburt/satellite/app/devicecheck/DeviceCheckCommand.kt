@@ -64,7 +64,7 @@ sealed interface DeviceCheckCommand {
             extras["transport"]?.let { raw ->
                 val transport =
                     requireNotNull(Transport.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }) {
-                        "transport '$raw' must be mqtt or webhook"
+                        "transport '$raw' must be mqtt, webhook or home_assistant"
                     }
                 commands += SetTransport(transport)
             }

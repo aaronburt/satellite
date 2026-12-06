@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:datastore"))
     implementation(project(":core:mqtt"))
+    implementation(project(":core:tls"))
     implementation(project(":core:discovery"))
     implementation(project(":core:telemetry"))
     implementation(project(":core:update"))

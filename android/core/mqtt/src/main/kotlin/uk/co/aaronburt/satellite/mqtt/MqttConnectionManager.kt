@@ -6,12 +6,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.TlsSettings
 
 /**
  * Owns the MQTT connection lifecycle. Observes saved settings and connects
@@ -34,8 +36,11 @@ class MqttConnectionManager @Inject constructor(
 
     val connectionState: StateFlow<ConnectionState> = client.connectionState
 
+    /** What the connection was last opened with: the broker plus its mutual-TLS material. */
+    private data class Config(val broker: BrokerSettings, val tls: TlsSettings)
+
     @Volatile
-    private var currentSettings: BrokerSettings? = null
+    private var currentSettings: Config? = null
     private var startJob: Job? = null
     private var stopJob: Job? = null
 
@@ -49,15 +54,17 @@ class MqttConnectionManager @Inject constructor(
 
             launch { announceOnlineOnConnect() }
 
-            settingsRepository.brokerSettings.collect { settings ->
+            combine(settingsRepository.brokerSettings, settingsRepository.tlsSettings) { broker, tls ->
+                broker?.let { Config(it, tls) }
+            }.collect { config ->
                 when {
-                    settings == null -> {
+                    config == null -> {
                         currentSettings = null
                         client.disconnect()
                     }
-                    settings != currentSettings -> {
-                        currentSettings = settings
-                        connect(settings)
+                    config != currentSettings -> {
+                        currentSettings = config
+                        connect(config)
                     }
                 }
             }
@@ -93,12 +100,13 @@ class MqttConnectionManager @Inject constructor(
         }
     }
 
-    private suspend fun connect(settings: BrokerSettings) {
+    private suspend fun connect(config: Config) {
         val deviceId = settingsRepository.deviceId()
         client.connect(
-            settings = settings,
+            settings = config.broker,
             clientId = clientId(deviceId),
             willTopic = Topics(deviceId).availability,
+            tls = config.tls,
         )
     }
 

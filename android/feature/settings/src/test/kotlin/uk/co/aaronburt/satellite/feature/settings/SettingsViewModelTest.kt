@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -20,13 +21,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 import uk.co.aaronburt.satellite.reporter.CommandRouter
+import uk.co.aaronburt.satellite.reporter.HomeAssistantReporter
 import uk.co.aaronburt.satellite.reporter.ReporterCoordinator
 import uk.co.aaronburt.satellite.reporter.ReporterStatus
 import uk.co.aaronburt.satellite.reporter.SatelliteReporter
@@ -37,6 +41,8 @@ import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.MainDispatcherRule
 import uk.co.aaronburt.satellite.testing.TestDispatchers
+import uk.co.aaronburt.satellite.testing.TlsFixtures
+import uk.co.aaronburt.satellite.tls.TlsImport
 import uk.co.aaronburt.satellite.update.ApkDownloader
 import uk.co.aaronburt.satellite.update.ApkInstaller
 import uk.co.aaronburt.satellite.update.ApkVerifier
@@ -116,6 +122,14 @@ class SettingsViewModelTest {
                 backgroundScope,
             ),
             webhookReporter = WebhookReporter(
+                settings,
+                telemetry,
+                status,
+                TestDispatchers(main.dispatcher),
+                context,
+                backgroundScope,
+            ),
+            homeAssistantReporter = HomeAssistantReporter(
                 settings,
                 telemetry,
                 status,
@@ -433,5 +447,223 @@ class SettingsViewModelTest {
         vm.onInstallUpdate()
 
         assertEquals(UpdateState.Failed("No update has been downloaded yet"), vm.uiState.value.update)
+    }
+
+    // --- Home Assistant transport ---
+
+    @Test
+    fun `loads the saved Home Assistant connection`() = runTest {
+        val settings = FakeSettingsRepository(
+            homeAssistant = HomeAssistantSettings("https://ha.example", "llat"),
+            transport = Transport.HOME_ASSISTANT,
+        )
+
+        val state = viewModel(settings).uiState.value
+
+        assertEquals(Transport.HOME_ASSISTANT, state.transport)
+        assertEquals("https://ha.example", state.homeAssistantUrl)
+        assertEquals("llat", state.homeAssistantToken)
+    }
+
+    @Test
+    fun `saving with the Home Assistant transport stores the trimmed URL and token`() = runTest {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settings)
+
+        vm.onTransportChange(Transport.HOME_ASSISTANT)
+        vm.onHomeAssistantUrlChange(" https://ha.example:8123 ")
+        vm.onHomeAssistantTokenChange(" llat ")
+        vm.save()
+        runCurrent()
+
+        assertEquals(HomeAssistantSettings("https://ha.example:8123", "llat"), settings.homeAssistantState.value)
+        assertEquals(Transport.HOME_ASSISTANT, settings.transportState.value)
+        assertNull("the hidden broker is not saved", settings.brokerState.value)
+        assertNull("the hidden webhook is not saved", settings.webhookState.value)
+        assertTrue(vm.uiState.value.saved)
+    }
+
+    @Test
+    fun `a missing Home Assistant token blocks the save`() = runTest {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settings)
+
+        vm.onTransportChange(Transport.HOME_ASSISTANT)
+        vm.save()
+        runCurrent()
+
+        assertEquals(R.string.error_ha_token, vm.uiState.value.errors["homeAssistantToken"])
+        assertNull(settings.homeAssistantState.value)
+        assertFalse(vm.uiState.value.saved)
+    }
+
+    // --- mutual TLS ---
+
+    @Test
+    fun `loads the saved certificates by name, never the secrets`() = runTest {
+        val identity = TlsImport
+            .parseIdentity(TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD).getOrThrow()
+        val settings = FakeSettingsRepository(tls = TlsSettings(identity, TlsFixtures.CA_PEM, "Home CA"))
+
+        val state = viewModel(settings).uiState.value
+
+        assertEquals(identity.label, state.clientCertificateName)
+        assertEquals("Home CA", state.caCertificateName)
+        assertEquals("", state.clientCertificatePassword)
+        assertFalse(state.clientCertificatePending)
+    }
+
+    @Test
+    fun `a client certificate with a password is checked on save and then stored`() = runTest {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settings)
+
+        vm.onClientCertificateFile(TlsFixtures.CLIENT_P12)
+        assertTrue(vm.uiState.value.clientCertificatePending)
+        assertNull("a locked file has no name until it is opened", vm.uiState.value.clientCertificateName)
+        assertNull("nothing is stored before Save", settings.tlsState.value.identity)
+
+        vm.onClientCertificatePasswordChange(TlsFixtures.PASSWORD)
+        vm.save()
+        runCurrent()
+
+        val saved = settings.tlsState.value.identity!!
+        assertEquals(TlsFixtures.PASSWORD, saved.password)
+        assertTrue(saved.pkcs12.contentEquals(TlsFixtures.CLIENT_P12))
+        val state = vm.uiState.value
+        assertTrue(state.saved)
+        assertFalse(state.clientCertificatePending)
+        assertEquals(saved.label, state.clientCertificateName)
+        assertEquals("the password is not kept in the form", "", state.clientCertificatePassword)
+    }
+
+    @Test
+    fun `a wrong certificate password blocks the save and nothing is written`() = runTest {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settings)
+
+        vm.onClientCertificateFile(TlsFixtures.CLIENT_P12)
+        vm.onClientCertificatePasswordChange("wrong")
+        vm.save()
+        runCurrent()
+
+        assertEquals(R.string.error_cert_password, vm.uiState.value.errors["clientCertificatePassword"])
+        assertNull(settings.brokerState.value)
+        assertEquals(TlsSettings.NONE, settings.tlsState.value)
+        assertFalse(vm.uiState.value.saved)
+
+        vm.onClientCertificatePasswordChange(TlsFixtures.PASSWORD)
+        vm.save()
+        runCurrent()
+        assertNotNull("the same file works once the password is right", settings.tlsState.value.identity)
+    }
+
+    @Test
+    fun `a file that is not a certificate is rejected immediately`() = runTest {
+        val vm = viewModel(FakeSettingsRepository())
+
+        vm.onClientCertificateFile("plain text".toByteArray())
+
+        assertEquals(R.string.error_cert_not_pkcs12, vm.uiState.value.errors["clientCertificate"])
+        assertFalse(vm.uiState.value.clientCertificatePending)
+    }
+
+    @Test
+    fun `an unreadable file is reported`() = runTest {
+        val vm = viewModel(FakeSettingsRepository())
+
+        vm.onClientCertificateFile(null)
+        assertEquals(R.string.error_cert_read, vm.uiState.value.errors["clientCertificate"])
+
+        vm.onCaCertificateFile(null)
+        assertEquals(R.string.error_cert_read, vm.uiState.value.errors["caCertificate"])
+    }
+
+    @Test
+    fun `a certificate archive without a private key is rejected`() = runTest {
+        val vm = viewModel(FakeSettingsRepository())
+
+        vm.onClientCertificateFile(TlsFixtures.NO_KEY_P12)
+        vm.onClientCertificatePasswordChange(TlsFixtures.PASSWORD)
+        vm.save()
+        runCurrent()
+
+        assertEquals(R.string.error_cert_no_key, vm.uiState.value.errors["clientCertificate"])
+    }
+
+    @Test
+    fun `a CA certificate is validated when picked and saved with Save`() = runTest {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settings)
+
+        vm.onCaCertificateFile(TlsFixtures.CA_PEM.toByteArray())
+        assertEquals("Satellite Test CA", vm.uiState.value.caCertificateName)
+        assertNull("nothing is stored before Save", settings.tlsState.value.caCertificatesPem)
+
+        vm.save()
+        runCurrent()
+
+        assertEquals("Satellite Test CA", settings.tlsState.value.caLabel)
+        assertTrue(settings.tlsState.value.caCertificatesPem!!.contains("BEGIN CERTIFICATE"))
+    }
+
+    @Test
+    fun `a file that is not a CA certificate is rejected`() = runTest {
+        val vm = viewModel(FakeSettingsRepository())
+
+        vm.onCaCertificateFile("nope".toByteArray())
+
+        assertEquals(R.string.error_ca_invalid, vm.uiState.value.errors["caCertificate"])
+        assertNull(vm.uiState.value.caCertificateName)
+    }
+
+    @Test
+    fun `removing certificates and saving clears them`() = runTest {
+        val identity = TlsImport
+            .parseIdentity(TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD).getOrThrow()
+        val settings = FakeSettingsRepository(tls = TlsSettings(identity, TlsFixtures.CA_PEM, "Home CA"))
+        val vm = viewModel(settings)
+
+        vm.onClearClientCertificate()
+        vm.onClearCaCertificate()
+        assertNull(vm.uiState.value.clientCertificateName)
+        assertNull(vm.uiState.value.caCertificateName)
+        assertFalse("removal is not saved until Save", settings.tlsState.value.isEmpty)
+
+        vm.save()
+        runCurrent()
+
+        assertEquals(TlsSettings.NONE, settings.tlsState.value)
+    }
+
+    @Test
+    fun `certificates apply to every transport and are saved with any of them`() = runTest {
+        for (transport in Transport.entries) {
+            val settings = FakeSettingsRepository()
+            val vm = viewModel(settings)
+            vm.onTransportChange(transport)
+            vm.onHomeAssistantTokenChange("llat")
+            vm.onCaCertificateFile(TlsFixtures.CA_PEM.toByteArray())
+            vm.save()
+            runCurrent()
+
+            assertNotNull(transport.name, settings.tlsState.value.caCertificatesPem)
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `replacing a saved certificate keeps the old one until the new file validates`() = runTest {
+        val old = TlsImport
+            .parseIdentity(TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD).getOrThrow()
+        val settings = FakeSettingsRepository(tls = TlsSettings(old))
+        val vm = viewModel(settings)
+
+        vm.onClientCertificateFile(TlsFixtures.ROGUE_P12)
+        vm.onClientCertificatePasswordChange("wrong")
+        vm.save()
+        runCurrent()
+
+        assertEquals(old, settings.tlsState.value.identity)
     }
 }

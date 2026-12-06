@@ -2,7 +2,9 @@
 
 An Android companion app that reports device state to Home Assistant over MQTT,
 with device discovery, periodic or event-driven updates, and optional audio
-controls. It can alternatively send telemetry to an HTTP webhook.
+controls. It can alternatively send telemetry to an HTTP webhook, or straight
+to the Home Assistant API with a long-lived access token. Every encrypted
+connection supports mutual TLS (a client certificate and a private CA).
 
 [Documentation index](../docs/README.md) | [Architecture](../docs/architecture.md) |
 [Protocol reference](../docs/mqtt-and-webhooks.md) | [Troubleshooting](../docs/troubleshooting.md) |
@@ -12,11 +14,15 @@ controls. It can alternatively send telemetry to an HTTP webhook.
 
 1. Download the `.apk` from a [Satellite release](https://github.com/aaronburt/satellite/releases)
    and install it. Android may ask you to allow installation from that source.
-2. Open the app and choose MQTT or Webhook in Settings. These are alternative
-   transports; selecting Webhook stops the MQTT connection.
+2. Open the app and choose MQTT, Webhook or Home Assistant in Settings. These
+   are alternative transports; selecting another one stops the previous one.
 3. For MQTT, enter the broker host, port, credentials, and TLS choice. Configure
    Home Assistant's MQTT integration to use the same broker. For a webhook,
-   enter its URL and optional bearer token.
+   enter its URL and optional bearer token. For Home Assistant, enter its URL
+   and a long-lived access token (this sends sensors only; controls need MQTT).
+   To require a client certificate, import a `.p12` / `.pfx` file and, if your
+   server uses a private CA, its certificate under Mutual TLS.
+   See the [protocol reference](../docs/mqtt-and-webhooks.md#mutual-tls-android).
 4. Set the device name, reporting mode, and interval. Enable reporting on the
    Status screen. Event-driven mode also keeps periodic reporting as a safety net.
 5. Grant the permissions needed for the readings you want. In Entities, explicitly

@@ -6,6 +6,7 @@ import com.hivemq.client.mqtt.datatypes.MqttQos
 import com.hivemq.client.mqtt.datatypes.MqttTopicFilter
 import com.hivemq.client.mqtt.lifecycle.MqttDisconnectSource
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient
+import com.hivemq.client.mqtt.mqtt5.Mqtt5ClientBuilder
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5Publish
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -19,6 +20,9 @@ import kotlinx.coroutines.withContext
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.tls.TlsFactory
+import uk.co.aaronburt.satellite.tls.TlsImportException
 
 @Singleton
 class HiveMqttClient internal constructor(
@@ -45,86 +49,99 @@ class HiveMqttClient internal constructor(
 
     private class Subscription(val filter: MqttTopicFilter, val onMessage: (MqttMessage) -> Unit)
 
-    override suspend fun connect(settings: BrokerSettings, clientId: String, willTopic: String): Result<Unit> =
-        withContext(dispatchers.io) {
-            disconnectInternal()
+    override suspend fun connect(
+        settings: BrokerSettings,
+        clientId: String,
+        willTopic: String,
+        tls: TlsSettings
+    ): Result<Unit> = withContext(dispatchers.io) {
+        disconnectInternal()
 
-            // Listeners only report for the client that is current. A replaced or
-            // closed client can still fire late events, and they must not overwrite
-            // the state of its successor.
-            var newClient: Mqtt5AsyncClient? = null
+        // Listeners only report for the client that is current. A replaced or
+        // closed client can still fire late events, and they must not overwrite
+        // the state of its successor.
+        var newClient: Mqtt5AsyncClient? = null
 
-            runCatching {
-                val builder = HiveMqClient.builder()
-                    .useMqttVersion5()
-                    .identifier(clientId)
-                    .serverHost(settings.host)
-                    .serverPort(settings.port)
-                    .automaticReconnectWithDefaultConfig()
-                    .addConnectedListener { _ ->
-                        if (client === newClient) {
-                            _connectionState.value = ConnectionState.Connected(
-                                broker = settings.serverUri,
-                                connectedSinceEpochMillis = System.currentTimeMillis(),
-                            )
-                        }
+        runCatching {
+            val builder = HiveMqClient.builder()
+                .useMqttVersion5()
+                .identifier(clientId)
+                .serverHost(settings.host)
+                .serverPort(settings.port)
+                .automaticReconnectWithDefaultConfig()
+                .addConnectedListener { _ ->
+                    if (client === newClient) {
+                        _connectionState.value = ConnectionState.Connected(
+                            broker = settings.serverUri,
+                            connectedSinceEpochMillis = System.currentTimeMillis(),
+                        )
                     }
-                    .addDisconnectedListener { context ->
-                        if (client === newClient && context.source != MqttDisconnectSource.USER) {
-                            _connectionState.value = ConnectionState.Error(
-                                context.cause.message ?: "Disconnected from broker",
-                            )
-                        }
+                }
+                .addDisconnectedListener { context ->
+                    if (client === newClient && context.source != MqttDisconnectSource.USER) {
+                        _connectionState.value = ConnectionState.Error(
+                            context.cause.message ?: "Disconnected from broker",
+                        )
                     }
-
-                if (settings.useTls) {
-                    builder.sslWithDefaultConfig()
                 }
 
-                // Client defaults are reused by automatic reconnects. Credentials
-                // on connectWith() apply only to that initial CONNECT packet.
-                settings.username?.let { username ->
-                    builder.simpleAuth()
-                        .username(username)
-                        .password(settings.password.orEmpty().toByteArray())
-                        .applySimpleAuth()
-                }
+            if (settings.useTls) {
+                applyTls(builder, tls)
+            }
 
-                val built = builder.buildAsync()
-                built.publishes(MqttGlobalPublishFilter.ALL, ::dispatch)
-                newClient = built
-                // Assigned before connecting: the connected listener can run (and
-                // callers can start publishing) before send() returns.
-                client = built
-                _connectionState.value = ConnectionState.Connecting
+            // Client defaults are reused by automatic reconnects. Credentials
+            // on connectWith() apply only to that initial CONNECT packet.
+            settings.username?.let { username ->
+                builder.simpleAuth()
+                    .username(username)
+                    .password(settings.password.orEmpty().toByteArray())
+                    .applySimpleAuth()
+            }
 
-                built.connectWith()
-                    .cleanStart(false)
-                    .sessionExpiryInterval(SESSION_EXPIRY_SECONDS)
-                    .willPublish()
-                    .topic(willTopic)
-                    .payload(OFFLINE_PAYLOAD.toByteArray())
-                    .qos(MqttQos.AT_LEAST_ONCE)
-                    .retain(true)
-                    .applyWillPublish()
-                    .send().get(connectTimeoutSeconds, TimeUnit.SECONDS)
-                Unit
-            }.onFailure { error ->
-                // The client stays alive: automatic reconnect keeps retrying, so a
-                // broker that is unreachable at boot is picked up once it comes back.
-                // A failed attempt has usually already reported its own, more
-                // specific, error (e.g. connection refused); keep that one.
-                if (client === newClient && _connectionState.value !is ConnectionState.Error) {
-                    _connectionState.value = ConnectionState.Error(
-                        if (error is TimeoutException) {
-                            "No response from ${settings.serverUri}"
-                        } else {
-                            error.rootMessage() ?: "Connection failed"
-                        },
-                    )
-                }
+            val built = builder.buildAsync()
+            built.publishes(MqttGlobalPublishFilter.ALL, ::dispatch)
+            newClient = built
+            // Assigned before connecting: the connected listener can run (and
+            // callers can start publishing) before send() returns.
+            client = built
+            _connectionState.value = ConnectionState.Connecting
+
+            built.connectWith()
+                .cleanStart(false)
+                .sessionExpiryInterval(SESSION_EXPIRY_SECONDS)
+                .willPublish()
+                .topic(willTopic)
+                .payload(OFFLINE_PAYLOAD.toByteArray())
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .applyWillPublish()
+                .send().get(connectTimeoutSeconds, TimeUnit.SECONDS)
+            Unit
+        }.onFailure { error ->
+            // The client stays alive: automatic reconnect keeps retrying, so a
+            // broker that is unreachable at boot is picked up once it comes back.
+            // A failed attempt has usually already reported its own, more
+            // specific, error (e.g. connection refused); keep that one.
+            if (client === newClient && _connectionState.value !is ConnectionState.Error) {
+                _connectionState.value = ConnectionState.Error(failureMessage(error, settings))
             }
         }
+    }
+
+    /**
+     * Platform defaults unless [tls] carries a client certificate and/or extra
+     * CA. Server certificate and hostname verification stay on either way.
+     */
+    private fun applyTls(builder: Mqtt5ClientBuilder, tls: TlsSettings) {
+        if (tls.isEmpty) {
+            builder.sslWithDefaultConfig()
+            return
+        }
+        val ssl = builder.sslConfig()
+        TlsFactory.keyManagerFactory(tls)?.let { ssl.keyManagerFactory(it) }
+        TlsFactory.trustManagerFactory(tls)?.let { ssl.trustManagerFactory(it) }
+        ssl.applySslConfig()
+    }
 
     override suspend fun disconnect() = withContext(dispatchers.io) {
         disconnectInternal()
@@ -188,6 +205,12 @@ class HiveMqttClient internal constructor(
         0 -> MqttQos.AT_MOST_ONCE
         2 -> MqttQos.EXACTLY_ONCE
         else -> MqttQos.AT_LEAST_ONCE
+    }
+
+    private fun failureMessage(error: Throwable, settings: BrokerSettings): String = when (error) {
+        is TimeoutException -> "No response from ${settings.serverUri}"
+        is TlsImportException -> "Client certificate cannot be used (${error.error})"
+        else -> error.rootMessage() ?: "Connection failed"
     }
 
     private fun Throwable.rootMessage(): String? {

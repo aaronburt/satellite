@@ -55,7 +55,8 @@ class StatusViewModel @Inject constructor(
     private val configured = combine(
         settingsRepository.brokerSettings,
         settingsRepository.webhookSettings,
-    ) { broker, webhook -> broker != null || webhook != null }
+        settingsRepository.homeAssistantSettings,
+    ) { broker, webhook, homeAssistant -> broker != null || webhook != null || homeAssistant != null }
 
     val uiState: StateFlow<StatusUiState> = combine(
         core,

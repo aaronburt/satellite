@@ -9,11 +9,16 @@ private val developmentHosts = setOf("localhost", "127.0.0.1", "10.0.2.2")
 /** Validate the visible connection before any configuration is written. */
 internal fun SettingsUiState.validationErrors(): Map<String, Int> = buildMap {
     if (deviceName.isBlank()) put("deviceName", R.string.error_device_name)
-    if (transport == Transport.MQTT) {
-        if (!validBrokerHost(host.trim())) put("host", R.string.error_host)
-        if (port.trim().toIntOrNull() !in validPorts) put("port", R.string.error_port)
-    } else {
-        webhookError(webhookUrl.trim())?.let { put("webhookUrl", it) }
+    when (transport) {
+        Transport.MQTT -> {
+            if (!validBrokerHost(host.trim())) put("host", R.string.error_host)
+            if (port.trim().toIntOrNull() !in validPorts) put("port", R.string.error_port)
+        }
+        Transport.WEBHOOK -> httpEndpointError(webhookUrl.trim())?.let { put("webhookUrl", it) }
+        Transport.HOME_ASSISTANT -> {
+            httpEndpointError(homeAssistantUrl.trim())?.let { put("homeAssistantUrl", it) }
+            if (homeAssistantToken.isBlank()) put("homeAssistantToken", R.string.error_ha_token)
+        }
     }
 }
 
@@ -24,7 +29,8 @@ private fun validBrokerHost(host: String): Boolean {
     return hasOnlyHost && hasNoSuffix
 }
 
-private fun webhookError(url: String): Int? {
+/** Shared by the webhook and Home Assistant URLs: complete http(s), HTTPS except for development hosts. */
+private fun httpEndpointError(url: String): Int? {
     val uri = parseUri(url) ?: return R.string.error_webhook
     val validEndpoint = !uri.host.isNullOrBlank() && uri.scheme?.lowercase() in setOf("http", "https")
     val validAuthority = uri.rawUserInfo == null && (uri.port == -1 || uri.port in validPorts)

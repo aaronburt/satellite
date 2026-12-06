@@ -25,6 +25,7 @@ import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 import uk.co.aaronburt.satellite.reporter.CommandRouter
+import uk.co.aaronburt.satellite.reporter.HomeAssistantReporter
 import uk.co.aaronburt.satellite.reporter.ReporterCoordinator
 import uk.co.aaronburt.satellite.reporter.ReporterStatus
 import uk.co.aaronburt.satellite.reporter.SatelliteReporter
@@ -71,6 +72,14 @@ class StatusViewModelTest {
                 backgroundScope,
             ),
             webhookReporter = WebhookReporter(
+                settings,
+                telemetry,
+                status,
+                TestDispatchers(main.dispatcher),
+                context,
+                backgroundScope,
+            ),
+            homeAssistantReporter = HomeAssistantReporter(
                 settings,
                 telemetry,
                 status,

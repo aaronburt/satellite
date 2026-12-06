@@ -2,7 +2,9 @@ package uk.co.aaronburt.satellite.datastore
 
 import kotlinx.coroutines.flow.Flow
 import uk.co.aaronburt.satellite.model.BrokerSettings
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.ThemePreference
+import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
@@ -18,7 +20,7 @@ interface SettingsRepository {
 
     suspend fun saveBrokerSettings(settings: BrokerSettings)
 
-    /** True once either transport has been configured (broker or webhook). */
+    /** True once any transport has been configured (broker, webhook or Home Assistant). */
     suspend fun isConfigured(): Boolean
 
     /** User-facing device name. Generated randomly on first use. */
@@ -71,6 +73,19 @@ interface SettingsRepository {
     val webhookSettings: Flow<WebhookSettings?>
 
     suspend fun saveWebhookSettings(settings: WebhookSettings)
+
+    /** Direct Home Assistant connection, when [Transport.HOME_ASSISTANT] is selected. */
+    val homeAssistantSettings: Flow<HomeAssistantSettings?>
+
+    suspend fun saveHomeAssistantSettings(settings: HomeAssistantSettings)
+
+    /**
+     * Mutual-TLS material (client certificate, extra CA) applied to every
+     * encrypted connection. [TlsSettings.NONE] when nothing is configured.
+     */
+    val tlsSettings: Flow<TlsSettings>
+
+    suspend fun saveTlsSettings(settings: TlsSettings)
 
     /** Stable identifier for this install, used in MQTT topics. Generated on first use. */
     suspend fun deviceId(): String

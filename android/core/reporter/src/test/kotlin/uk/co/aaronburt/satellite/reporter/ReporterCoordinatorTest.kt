@@ -4,8 +4,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
@@ -75,6 +78,14 @@ class ReporterCoordinatorTest {
                 backgroundScope,
             ),
             webhookReporter = WebhookReporter(
+                settings,
+                telemetry,
+                status,
+                TestDispatchers(StandardTestDispatcher(testScheduler)),
+                context,
+                backgroundScope,
+            ),
+            homeAssistantReporter = HomeAssistantReporter(
                 settings,
                 telemetry,
                 status,
@@ -218,5 +229,76 @@ class ReporterCoordinatorTest {
 
         assertEquals(ConnectionState.Disconnected, client.connectionState.value)
         assertEquals("offline", client.lastPayload(topics.availability))
+    }
+
+    /** A Home Assistant that accepts every state it is sent. */
+    private fun homeAssistant(): MockWebServer = MockWebServer().apply {
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse.Builder().code(200).build()
+        }
+        start()
+    }
+
+    @Test
+    fun `switching to the Home Assistant API closes MQTT, marks the device offline and posts states instead`() =
+        runTest {
+            val ha = homeAssistant()
+            try {
+                settings.homeAssistantState.value = HomeAssistantSettings(ha.url("/").toString(), "llat")
+                coordinator().start()
+                settle()
+
+                settings.saveTransport(Transport.HOME_ASSISTANT)
+                settle()
+
+                assertEquals("offline", client.lastPayload(topics.availability))
+                assertEquals(ConnectionState.Disconnected, client.connectionState.value)
+                val request = ha.takeRequest(200, TimeUnit.MILLISECONDS)
+                assertNotNull(request)
+                assertTrue(request!!.url.encodedPath.startsWith("/api/states/"))
+                assertNull("the webhook is not used", webhookRequest())
+            } finally {
+                ha.close()
+            }
+        }
+
+    @Test
+    fun `switching from the Home Assistant API to a webhook stops the API reporter`() = runTest {
+        val ha = homeAssistant()
+        try {
+            settings.homeAssistantState.value = HomeAssistantSettings(ha.url("/").toString(), "llat")
+            settings.transportState.value = Transport.HOME_ASSISTANT
+            coordinator().start()
+            settle()
+            val posted = ha.requestCount
+            assertTrue(posted > 0)
+
+            settings.saveTransport(Transport.WEBHOOK)
+            settle(15 * 60 * 1000L)
+
+            assertEquals("no more state posts to Home Assistant", posted, ha.requestCount)
+            assertNotNull(webhookRequest())
+        } finally {
+            ha.close()
+        }
+    }
+
+    @Test
+    fun `test now uses the Home Assistant API when it is the active transport`() = runTest {
+        val ha = homeAssistant()
+        try {
+            settings.homeAssistantState.value = HomeAssistantSettings(ha.url("/").toString(), "llat")
+            val coordinator = coordinator()
+            settings.saveTransport(Transport.HOME_ASSISTANT)
+
+            assertTrue(coordinator.testNow())
+            assertTrue(ha.requestCount > 0)
+            assertTrue(client.connects.isEmpty())
+
+            settings.homeAssistantState.value = HomeAssistantSettings(ha.url("/").toString(), " ")
+            assertFalse("no token, nothing sent", coordinator.testNow())
+        } finally {
+            ha.close()
+        }
     }
 }

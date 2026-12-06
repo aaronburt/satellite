@@ -14,17 +14,19 @@ import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 
 /**
  * Starts the reporter that matches the selected [Transport] and stops the other,
- * so switching between MQTT and webhook is immediate and leak-free.
+ * so switching between MQTT, webhook and Home Assistant is immediate and leak-free.
  *
  * Also honours the master [SettingsRepository.reportingEnabled] switch: when it
  * is off everything is stopped and the MQTT connection is closed (which publishes
  * a retained `offline` to the availability topic).
  */
 @Singleton
+@Suppress("LongParameterList") // Hilt-injected collaborators
 class ReporterCoordinator @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val mqttReporter: SatelliteReporter,
     private val webhookReporter: WebhookReporter,
+    private val homeAssistantReporter: HomeAssistantReporter,
     private val connectionManager: MqttConnectionManager,
     private val status: ReporterStatus,
     @ApplicationScope private val appScope: CoroutineScope
@@ -59,6 +61,7 @@ class ReporterCoordinator @Inject constructor(
         return when (settingsRepository.transport.first()) {
             Transport.MQTT -> mqttReporter.refresh()
             Transport.WEBHOOK -> webhookReporter.refresh()
+            Transport.HOME_ASSISTANT -> homeAssistantReporter.refresh()
         }
     }
 
@@ -71,13 +74,21 @@ class ReporterCoordinator @Inject constructor(
         when (transport) {
             Transport.MQTT -> {
                 webhookReporter.stop()
+                homeAssistantReporter.stop()
                 connectionManager.start()
                 mqttReporter.start()
             }
             Transport.WEBHOOK -> {
                 mqttReporter.stop()
                 connectionManager.stop()
+                homeAssistantReporter.stop()
                 webhookReporter.start()
+            }
+            Transport.HOME_ASSISTANT -> {
+                mqttReporter.stop()
+                connectionManager.stop()
+                webhookReporter.stop()
+                homeAssistantReporter.start()
             }
         }
     }
@@ -85,6 +96,7 @@ class ReporterCoordinator @Inject constructor(
     private fun stopAll() {
         mqttReporter.stop()
         webhookReporter.stop()
+        homeAssistantReporter.stop()
         connectionManager.stop()
         status.reset()
     }
