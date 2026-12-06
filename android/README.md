@@ -20,7 +20,8 @@ connection supports mutual TLS (a client certificate and a private CA).
    Home Assistant's MQTT integration to use the same broker. For a webhook,
    enter its URL and optional bearer token. For Home Assistant, enter its URL
    and a long-lived access token (this sends sensors only; controls need MQTT).
-   To require a client certificate, import a `.p12` / `.pfx` file and, if your
+   To require a client certificate, import a `.p12` / `.pfx` file (or choose one
+   already installed on the device) and, if your
    server uses a private CA, its certificate under Mutual TLS.
    See the [protocol reference](../docs/mqtt-and-webhooks.md#mutual-tls-android).
 4. Set the device name, reporting mode, and interval. Enable reporting on the

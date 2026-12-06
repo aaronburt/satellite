@@ -11,7 +11,9 @@ import org.junit.Test
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ClientIdentity
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.testing.FakeSystemKeys
 import uk.co.aaronburt.satellite.testing.MtlsTestServer
 import uk.co.aaronburt.satellite.testing.TestDispatchers
 import uk.co.aaronburt.satellite.testing.TlsFixtures
@@ -44,8 +46,16 @@ class HiveMqttClientTlsTest {
 
     private val client = ClientIdentity(TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD, "test")
 
+    private val systemKeys = FakeSystemKeys().install("vpn", TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD)
+    private val systemCertificate = TlsSettings(
+        caCertificatesPem = TlsFixtures.CA_PEM,
+        caLabel = "CA",
+        systemKey = SystemKeyRef("vpn", "system"),
+    )
+
     private fun connect(server: MtlsTestServer, tls: TlsSettings): Result<Unit> = runBlocking {
-        val mqtt = HiveMqttClient(TestDispatchers(Dispatchers.IO), connectTimeoutSeconds = 3).also { clients += it }
+        val mqtt = HiveMqttClient(TestDispatchers(Dispatchers.IO), connectTimeoutSeconds = 3, systemKeys = systemKeys)
+            .also { clients += it }
         mqtt.connect(brokerAt(server), "test-" + UUID.randomUUID().toString().take(8), "satellite/t/availability", tls)
     }
 
@@ -108,6 +118,28 @@ class HiveMqttClientTlsTest {
 
         assertTrue(result.isFailure)
         assertTrue(clients.single().connectionState.value is ConnectionState.Error)
+        assertFalse("nothing reached the server", server.hasConnection())
+    }
+
+    @Test
+    fun `presents a client certificate chosen from the system credential store`() {
+        val server = server()
+
+        connect(server, systemCertificate)
+
+        assertEquals("CN=${TlsFixtures.CLIENT_COMMON_NAME}", server.next().getOrThrow().clientSubject)
+    }
+
+    @Test
+    fun `a system certificate that was removed is an error that says so`() {
+        val server = server()
+        systemKeys.remove("vpn")
+
+        val result = connect(server, systemCertificate)
+
+        assertTrue(result.isFailure)
+        val state = clients.single().connectionState.value as ConnectionState.Error
+        assertTrue(state.message, "credential store" in state.message)
         assertFalse("nothing reached the server", server.hasConnection())
     }
 }

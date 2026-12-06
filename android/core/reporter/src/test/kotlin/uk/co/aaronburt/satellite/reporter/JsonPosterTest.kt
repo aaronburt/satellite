@@ -10,7 +10,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.model.ClientIdentity
+import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.testing.FakeSystemKeys
 import uk.co.aaronburt.satellite.testing.MtlsTestServer
 import uk.co.aaronburt.satellite.testing.TestDispatchers
 import uk.co.aaronburt.satellite.testing.TlsFixtures
@@ -18,7 +20,8 @@ import uk.co.aaronburt.satellite.testing.TlsFixtures
 /** The HTTP client shared by the webhook and Home Assistant reporters, against a real mutual-TLS server. */
 class JsonPosterTest {
 
-    private val poster = JsonPoster(TestDispatchers(Dispatchers.IO))
+    private val systemKeys = FakeSystemKeys().install("vpn", TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD)
+    private val poster = JsonPoster(TestDispatchers(Dispatchers.IO), systemKeys)
     private val servers = mutableListOf<MtlsTestServer>()
 
     @After
@@ -136,5 +139,33 @@ class JsonPosterTest {
         thread.join(5_000)
         plain.close()
         assertEquals(204, result.code)
+    }
+
+    private val systemCertificate = TlsSettings(
+        caCertificatesPem = TlsFixtures.CA_PEM,
+        caLabel = "CA",
+        systemKey = SystemKeyRef("vpn", "system"),
+    )
+
+    @Test
+    fun `presents a client certificate chosen from the system credential store`() {
+        val server = server()
+
+        val result = post(url(server), systemCertificate)
+
+        assertTrue(result.ok)
+        assertEquals("CN=${TlsFixtures.CLIENT_COMMON_NAME}", server.next().getOrThrow().clientSubject)
+    }
+
+    @Test
+    fun `a system certificate that was removed fails permanently and sends nothing`() {
+        val server = server()
+        systemKeys.remove("vpn")
+
+        val result = post(url(server), systemCertificate)
+
+        assertFalse(result.ok)
+        assertTrue(result.permanent)
+        assertFalse(server.hasConnection())
     }
 }

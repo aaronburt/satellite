@@ -39,6 +39,7 @@ import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
+import uk.co.aaronburt.satellite.testing.FakeSystemKeys
 import uk.co.aaronburt.satellite.testing.MainDispatcherRule
 import uk.co.aaronburt.satellite.testing.TestDispatchers
 import uk.co.aaronburt.satellite.testing.TlsFixtures
@@ -100,6 +101,8 @@ class SettingsViewModelTest {
         installer = installer,
     )
 
+    private val systemKeys = FakeSystemKeys().install("vpn", TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD)
+
     @After
     fun tearDown() {
         vm?.viewModelScope?.cancel()
@@ -141,7 +144,14 @@ class SettingsViewModelTest {
             status = status,
             appScope = backgroundScope,
         )
-        return SettingsViewModel(settings, coordinator, updateManager, context).also {
+        return SettingsViewModel(
+            settings,
+            coordinator,
+            updateManager,
+            systemKeys,
+            TestDispatchers(main.dispatcher),
+            context
+        ).also {
             vm = it
             runCurrent()
         }
@@ -615,6 +625,117 @@ class SettingsViewModelTest {
 
         assertEquals(R.string.error_ca_invalid, vm.uiState.value.errors["caCertificate"])
         assertNull(vm.uiState.value.caCertificateName)
+    }
+
+    @Test
+    fun `choosing a certificate from the device store saves only a reference to it`() = runTest {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settings)
+
+        vm.onSystemCertificateChosen("vpn")
+        runCurrent()
+
+        val state = vm.uiState.value
+        assertTrue(state.clientCertificateInSystemStore)
+        assertTrue(state.clientCertificateName!!.startsWith(TlsFixtures.CLIENT_COMMON_NAME))
+        assertFalse(state.clientCertificatePending)
+        assertTrue("nothing is stored before Save", settings.tlsState.value.isEmpty)
+
+        vm.save()
+        runCurrent()
+
+        val saved = settings.tlsState.value
+        assertEquals("vpn", saved.systemKey?.alias)
+        assertNull("the key must never be copied out of the system store", saved.identity)
+    }
+
+    @Test
+    fun `cancelling the system chooser changes nothing`() = runTest {
+        val vm = viewModel(FakeSettingsRepository())
+        val before = vm.uiState.value
+
+        vm.onSystemCertificateChosen(null)
+        runCurrent()
+
+        assertEquals(before, vm.uiState.value)
+    }
+
+    @Test
+    fun `a chosen certificate that is not usable is reported and not kept`() = runTest {
+        val vm = viewModel(FakeSettingsRepository())
+
+        vm.onSystemCertificateChosen("gone")
+        runCurrent()
+
+        assertEquals(R.string.error_cert_system_unavailable, vm.uiState.value.errors["clientCertificate"])
+        assertNull(vm.uiState.value.clientCertificateName)
+        assertFalse(vm.uiState.value.clientCertificateInSystemStore)
+    }
+
+    @Test
+    fun `picking an imported file replaces a system certificate and the reverse`() = runTest {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settings)
+        vm.onSystemCertificateChosen("vpn")
+        runCurrent()
+
+        vm.onClientCertificateFile(TlsFixtures.CLIENT_P12)
+        assertFalse(vm.uiState.value.clientCertificateInSystemStore)
+        vm.onClientCertificatePasswordChange(TlsFixtures.PASSWORD)
+        vm.save()
+        runCurrent()
+        assertNull(settings.tlsState.value.systemKey)
+        assertNotNull(settings.tlsState.value.identity)
+
+        vm.onSystemCertificateChosen("vpn")
+        runCurrent()
+        vm.save()
+        runCurrent()
+        assertEquals("vpn", settings.tlsState.value.systemKey?.alias)
+        assertNull(settings.tlsState.value.identity)
+    }
+
+    @Test
+    fun `a saved system certificate is shown as such`() = runTest {
+        val ref = TlsImport.describeSystemKey("vpn", systemKeys).getOrThrow()
+        val vm = viewModel(FakeSettingsRepository(tls = TlsSettings(systemKey = ref)))
+        runCurrent()
+
+        val state = vm.uiState.value
+        assertEquals(ref.label, state.clientCertificateName)
+        assertTrue(state.clientCertificateInSystemStore)
+        assertFalse(state.clientCertificateUnavailable)
+    }
+
+    @Test
+    fun `a saved system certificate that was removed is flagged so it can be replaced`() = runTest {
+        val ref = TlsImport.describeSystemKey("vpn", systemKeys).getOrThrow()
+        systemKeys.remove("vpn")
+        val vm = viewModel(FakeSettingsRepository(tls = TlsSettings(systemKey = ref)))
+        runCurrent()
+
+        assertTrue(vm.uiState.value.clientCertificateUnavailable)
+        assertEquals(
+            "the saved choice stays until the user changes it",
+            ref.label,
+            vm.uiState.value.clientCertificateName
+        )
+
+        vm.onClearClientCertificate()
+        assertFalse(vm.uiState.value.clientCertificateUnavailable)
+    }
+
+    @Test
+    fun `removing a system certificate and saving clears the reference`() = runTest {
+        val ref = TlsImport.describeSystemKey("vpn", systemKeys).getOrThrow()
+        val settings = FakeSettingsRepository(tls = TlsSettings(systemKey = ref))
+        val vm = viewModel(settings)
+
+        vm.onClearClientCertificate()
+        vm.save()
+        runCurrent()
+
+        assertEquals(TlsSettings.NONE, settings.tlsState.value)
     }
 
     @Test

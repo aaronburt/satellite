@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ClientIdentity
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
@@ -225,6 +226,8 @@ class DataStoreSettingsRepository internal constructor(
             identity = readIdentity(prefs),
             caCertificatesPem = prefs[Keys.TlsCaPem]?.takeIf { it.isNotBlank() },
             caLabel = prefs[Keys.TlsCaLabel]?.takeIf { it.isNotBlank() },
+            systemKey = prefs[Keys.TlsSystemAlias]?.takeIf { it.isNotBlank() }
+                ?.let { SystemKeyRef(it, prefs[Keys.TlsSystemLabel].orEmpty()) },
         )
     }
 
@@ -262,6 +265,15 @@ class DataStoreSettingsRepository internal constructor(
                     prefs[Keys.EncryptedTlsPassword] = password
                 }
                 prefs[Keys.TlsIdentityLabel] = identity.label
+            }
+            // Only a reference to a key in the system store is kept (never the key), and never alongside a file.
+            val systemKey = settings.systemKey.takeIf { identity == null }
+            if (systemKey == null) {
+                prefs.remove(Keys.TlsSystemAlias)
+                prefs.remove(Keys.TlsSystemLabel)
+            } else {
+                prefs[Keys.TlsSystemAlias] = systemKey.alias
+                prefs[Keys.TlsSystemLabel] = systemKey.label
             }
             val ca = settings.caCertificatesPem
             if (ca == null) {
@@ -303,6 +315,8 @@ class DataStoreSettingsRepository internal constructor(
         val EncryptedTlsIdentity = stringPreferencesKey("tls_client_p12_enc")
         val EncryptedTlsPassword = stringPreferencesKey("tls_client_password_enc")
         val TlsIdentityLabel = stringPreferencesKey("tls_client_label")
+        val TlsSystemAlias = stringPreferencesKey("tls_system_alias")
+        val TlsSystemLabel = stringPreferencesKey("tls_system_label")
         val TlsCaPem = stringPreferencesKey("tls_ca_pem")
         val TlsCaLabel = stringPreferencesKey("tls_ca_label")
     }

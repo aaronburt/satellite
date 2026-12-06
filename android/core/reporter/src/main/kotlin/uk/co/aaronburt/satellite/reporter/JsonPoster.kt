@@ -9,6 +9,7 @@ import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.withContext
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.tls.SystemKeys
 import uk.co.aaronburt.satellite.tls.TlsFactory
 import uk.co.aaronburt.satellite.tls.TlsImportException
 
@@ -25,7 +26,10 @@ internal class PostResult(val code: Int?, val retryAfterMillis: Long = 0, val pe
  * Exceptions are reduced to a retryable/permanent verdict: network trouble is
  * retryable, a malformed URL or unusable certificate never will be.
  */
-internal class JsonPoster(private val dispatchers: DispatchersProvider) {
+internal class JsonPoster(
+    private val dispatchers: DispatchersProvider,
+    private val systemKeys: SystemKeys = SystemKeys.Unavailable
+) {
 
     private var cachedTls: TlsSettings? = null
     private var cachedFactory: SSLSocketFactory? = null
@@ -34,7 +38,7 @@ internal class JsonPoster(private val dispatchers: DispatchersProvider) {
     @Synchronized
     private fun socketFactory(tls: TlsSettings): SSLSocketFactory? {
         if (tls != cachedTls) {
-            cachedFactory = TlsFactory.sslSocketFactory(tls)
+            cachedFactory = TlsFactory.sslSocketFactory(tls, systemKeys)
             cachedTls = tls
         }
         return cachedFactory

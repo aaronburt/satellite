@@ -21,17 +21,21 @@ import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ConnectionState
 import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.tls.SystemKeys
 import uk.co.aaronburt.satellite.tls.TlsFactory
+import uk.co.aaronburt.satellite.tls.TlsImportError
 import uk.co.aaronburt.satellite.tls.TlsImportException
 
 @Singleton
 class HiveMqttClient internal constructor(
     private val dispatchers: DispatchersProvider,
-    private val connectTimeoutSeconds: Long
+    private val connectTimeoutSeconds: Long,
+    private val systemKeys: SystemKeys = SystemKeys.Unavailable
 ) : MqttClient {
 
     @Inject
-    constructor(dispatchers: DispatchersProvider) : this(dispatchers, CONNECT_TIMEOUT_SECONDS)
+    constructor(dispatchers: DispatchersProvider, systemKeys: SystemKeys = SystemKeys.Unavailable) :
+        this(dispatchers, CONNECT_TIMEOUT_SECONDS, systemKeys)
 
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -138,7 +142,7 @@ class HiveMqttClient internal constructor(
             return
         }
         val ssl = builder.sslConfig()
-        TlsFactory.keyManagerFactory(tls)?.let { ssl.keyManagerFactory(it) }
+        TlsFactory.keyManagerFactory(tls, systemKeys)?.let { ssl.keyManagerFactory(it) }
         TlsFactory.trustManagerFactory(tls)?.let { ssl.trustManagerFactory(it) }
         ssl.applySslConfig()
     }
@@ -209,7 +213,11 @@ class HiveMqttClient internal constructor(
 
     private fun failureMessage(error: Throwable, settings: BrokerSettings): String = when (error) {
         is TimeoutException -> "No response from ${settings.serverUri}"
-        is TlsImportException -> "Client certificate cannot be used (${error.error})"
+        is TlsImportException -> when (error.error) {
+            TlsImportError.SYSTEM_KEY_UNAVAILABLE ->
+                "Client certificate is no longer available in the system credential store. Choose it again in Settings"
+            else -> "Client certificate cannot be used (${error.error})"
+        }
         else -> error.rootMessage() ?: "Connection failed"
     }
 

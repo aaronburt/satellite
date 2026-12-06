@@ -137,7 +137,9 @@ provide a passphrase.
 
 Android keeps settings in app-private storage and encrypts saved broker passwords,
 webhook tokens, Home Assistant access tokens, and imported client certificates
-(with their passwords) using Android Keystore. Older plaintext secrets are migrated
+(with their passwords) using Android Keystore. A client certificate chosen from the
+device's credential store is kept there: Satellite saves only its alias and a
+description, and the private key never leaves the system. Older plaintext secrets are migrated
 on opening the settings store. Android app backup is disabled. Downloaded update
 APKs are also kept in app-private storage.
 

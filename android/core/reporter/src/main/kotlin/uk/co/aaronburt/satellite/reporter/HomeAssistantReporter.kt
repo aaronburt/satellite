@@ -20,6 +20,7 @@ import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
 import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder.StatePost
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.tls.SystemKeys
 import uk.co.aaronburt.satellite.update.NoUpdateStates
 import uk.co.aaronburt.satellite.update.UpdateStatesSource
 
@@ -47,10 +48,11 @@ class HomeAssistantReporter @Inject constructor(
     private val dispatchers: DispatchersProvider,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val appScope: CoroutineScope,
-    private val updateStates: UpdateStatesSource = NoUpdateStates
+    private val updateStates: UpdateStatesSource = NoUpdateStates,
+    systemKeys: SystemKeys = SystemKeys.Unavailable
 ) {
 
-    private val poster = JsonPoster(dispatchers)
+    private val poster = JsonPoster(dispatchers, systemKeys)
 
     private var settingsJob: Job? = null
     private var periodicJob: Job? = null

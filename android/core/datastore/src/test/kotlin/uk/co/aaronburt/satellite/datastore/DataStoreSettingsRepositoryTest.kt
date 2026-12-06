@@ -31,6 +31,7 @@ import org.junit.rules.TemporaryFolder
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ClientIdentity
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.ThemePreference
 import uk.co.aaronburt.satellite.model.TlsSettings
 import uk.co.aaronburt.satellite.model.Transport
@@ -484,6 +485,46 @@ class DataStoreSettingsRepositoryTest {
 
         assertEquals(TlsSettings.NONE, repo.tlsSettings.first())
         assertTrue(raw().asMap().keys.none { it.name.startsWith("tls_") })
+    }
+
+    @Test
+    fun `a system store certificate is saved as a reference and survives a restart`() = runTest {
+        val tls =
+            TlsSettings(caCertificatesPem = caPem, caLabel = "Home CA", systemKey = SystemKeyRef("vpn", "CN=phone"))
+        repository().saveTlsSettings(tls)
+
+        assertEquals(tls, reopen().tlsSettings.first())
+    }
+
+    @Test
+    fun `switching from an imported file to a system certificate drops the stored file`() = runTest {
+        val repo = repository()
+        repo.saveTlsSettings(TlsSettings(identity))
+        repo.saveTlsSettings(TlsSettings(systemKey = SystemKeyRef("vpn", "CN=phone")))
+
+        val stored = repo.tlsSettings.first()
+        assertNull(stored.identity)
+        assertEquals("vpn", stored.systemKey?.alias)
+        assertTrue(raw().asMap().keys.none { it.name.startsWith("tls_client") })
+    }
+
+    @Test
+    fun `an imported file and a system certificate are never kept together`() = runTest {
+        val repo = repository()
+        repo.saveTlsSettings(TlsSettings(identity, systemKey = SystemKeyRef("vpn", "CN=phone")))
+
+        val stored = repo.tlsSettings.first()
+        assertEquals(identity, stored.identity)
+        assertNull(stored.systemKey)
+    }
+
+    @Test
+    fun `a system certificate reference keeps working when the encryption key is lost`() = runTest {
+        val repo = repository()
+        repo.saveTlsSettings(TlsSettings(systemKey = SystemKeyRef("vpn", "CN=phone")))
+        cipher.failDecrypt = true
+
+        assertEquals("vpn", repo.tlsSettings.first().systemKey?.alias)
     }
 
     @Test

@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
@@ -25,6 +27,7 @@ import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.reporter.ReporterCoordinator
 import uk.co.aaronburt.satellite.tls.CaBundle
+import uk.co.aaronburt.satellite.tls.SystemKeys
 import uk.co.aaronburt.satellite.tls.TlsImport
 import uk.co.aaronburt.satellite.tls.TlsImportError
 import uk.co.aaronburt.satellite.tls.TlsImportException
@@ -36,6 +39,8 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val coordinator: ReporterCoordinator,
     private val updateManager: UpdateManager,
+    private val systemKeys: SystemKeys,
+    private val dispatchers: DispatchersProvider,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -83,7 +88,8 @@ class SettingsViewModel @Inject constructor(
                     bearerToken = webhook?.bearerToken.orEmpty(),
                     homeAssistantUrl = homeAssistant?.url ?: state.homeAssistantUrl,
                     homeAssistantToken = homeAssistant?.accessToken.orEmpty(),
-                    clientCertificateName = draftTls.identity?.label,
+                    clientCertificateName = draftTls.identity?.label ?: draftTls.systemKey?.label,
+                    clientCertificateInSystemStore = draftTls.identity == null && draftTls.systemKey != null,
                     caCertificateName = draftTls.caLabel ?: draftTls.caCertificatesPem?.let { "CA" },
                     host = existing?.host ?: state.host,
                     port = existing?.port?.toString() ?: state.port,
@@ -93,7 +99,15 @@ class SettingsViewModel @Inject constructor(
                     appVersion = appVersion(),
                 )
             }
+            checkSystemCertificate()
         }
+    }
+
+    /** Flags a saved system-store certificate that has since been removed or revoked, so it can be replaced. */
+    private suspend fun checkSystemCertificate() {
+        val ref = draftTls.systemKey?.takeIf { draftTls.identity == null } ?: return
+        val usable = withContext(dispatchers.io) { TlsImport.describeSystemKey(ref.alias, systemKeys).isSuccess }
+        _uiState.update { it.copy(clientCertificateUnavailable = !usable) }
     }
 
     fun onDeviceNameChange(value: String) = _uiState.update {
@@ -158,9 +172,12 @@ class SettingsViewModel @Inject constructor(
             return
         }
         pendingCertificate = bytes
+        draftTls = draftTls.copy(systemKey = null)
         _uiState.update {
             it.copy(
                 clientCertificateName = unlocked.getOrNull()?.label,
+                clientCertificateInSystemStore = false,
+                clientCertificateUnavailable = false,
                 clientCertificatePending = true,
                 clientCertificatePassword = "",
                 errors = emptyMap(),
@@ -177,16 +194,50 @@ class SettingsViewModel @Inject constructor(
 
     fun onClearClientCertificate() {
         pendingCertificate = null
-        draftTls = draftTls.copy(identity = null)
+        draftTls = draftTls.copy(identity = null, systemKey = null)
         _uiState.update {
             it.copy(
                 clientCertificateName = null,
+                clientCertificateInSystemStore = false,
+                clientCertificateUnavailable = false,
                 clientCertificatePending = false,
                 clientCertificatePassword = "",
                 errors = emptyMap(),
                 saved = false,
                 feedback = null,
             )
+        }
+    }
+
+    /**
+     * The user picked a client certificate in the system chooser ([alias] is `null` if they
+     * cancelled). Only a reference is kept; the private key stays in the system store.
+     */
+    fun onSystemCertificateChosen(alias: String?) {
+        if (alias == null) return
+        viewModelScope.launch {
+            val ref = withContext(dispatchers.io) { TlsImport.describeSystemKey(alias, systemKeys) }
+            val failure = ref.exceptionOrNull()
+            if (failure != null) {
+                val error = (failure as? TlsImportException)?.error ?: TlsImportError.SYSTEM_KEY_UNAVAILABLE
+                _uiState.update { it.copy(errors = mapOf(CLIENT_CERT_KEY to error.message()), saved = false) }
+                return@launch
+            }
+            pendingCertificate = null
+            draftTls = draftTls.copy(identity = null, systemKey = ref.getOrThrow())
+            _uiState.update {
+                it.copy(
+                    clientCertificateName = ref.getOrThrow().label,
+                    clientCertificateInSystemStore = true,
+                    clientCertificateUnavailable = false,
+                    clientCertificatePending = false,
+                    clientCertificatePassword = "",
+                    errors = emptyMap(),
+                    saved = false,
+                    feedback = null,
+                    testStatus = null,
+                )
+            }
         }
     }
 
@@ -309,7 +360,7 @@ class SettingsViewModel @Inject constructor(
     private fun resolveTls(state: SettingsUiState): Result<TlsSettings> {
         val file = pendingCertificate ?: return Result.success(draftTls)
         return TlsImport.parseIdentity(file, state.clientCertificatePassword)
-            .map { identity -> draftTls.copy(identity = identity) }
+            .map { identity -> draftTls.copy(identity = identity, systemKey = null) }
     }
 
     private fun Throwable?.certificateErrors(): Map<String, Int> {
@@ -323,6 +374,7 @@ class SettingsViewModel @Inject constructor(
         TlsImportError.WRONG_PASSWORD -> R.string.error_cert_password
         TlsImportError.NO_PRIVATE_KEY -> R.string.error_cert_no_key
         TlsImportError.CERTIFICATE_EXPIRED -> R.string.error_cert_expired
+        TlsImportError.SYSTEM_KEY_UNAVAILABLE -> R.string.error_cert_system_unavailable
     }
 
     private suspend fun persist(state: SettingsUiState, tls: TlsSettings) {
@@ -333,7 +385,8 @@ class SettingsViewModel @Inject constructor(
         pendingCertificate = null
         _uiState.update {
             it.copy(
-                clientCertificateName = tls.identity?.label,
+                clientCertificateName = tls.identity?.label ?: tls.systemKey?.label,
+                clientCertificateInSystemStore = tls.identity == null && tls.systemKey != null,
                 clientCertificatePending = false,
                 clientCertificatePassword = "",
             )

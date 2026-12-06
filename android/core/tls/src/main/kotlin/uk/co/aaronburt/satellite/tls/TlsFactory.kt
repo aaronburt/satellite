@@ -17,13 +17,26 @@ import uk.co.aaronburt.satellite.model.TlsSettings
  */
 object TlsFactory {
 
-    /** Key managers presenting the client certificate, or `null` when none is configured. */
-    fun keyManagerFactory(settings: TlsSettings): KeyManagerFactory? {
-        val identity = settings.identity ?: return null
-        val store = TlsImport.loadStore(identity.pkcs12, identity.password)
-        return KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
-            init(store, identity.password.toCharArray())
+    /**
+     * Key managers presenting the client certificate, or `null` when none is configured.
+     * An imported file wins over a [TlsSettings.systemKey]; the app only ever saves one.
+     *
+     * A system certificate that has been removed, or whose access was revoked, fails
+     * with a [TlsImportException] ([TlsImportError.SYSTEM_KEY_UNAVAILABLE]) rather than
+     * connecting without it. This looks the key up, so call it off the main thread.
+     */
+    fun keyManagerFactory(settings: TlsSettings, systemKeys: SystemKeys = SystemKeys.Unavailable): KeyManagerFactory? {
+        settings.identity?.let { identity ->
+            val store = TlsImport.loadStore(identity.pkcs12, identity.password)
+            return KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+                init(store, identity.password.toCharArray())
+            }
         }
+        val ref = settings.systemKey ?: return null
+        if (systemKeys.privateKey(ref.alias) == null || systemKeys.certificateChain(ref.alias).isNullOrEmpty()) {
+            throw TlsImportException(TlsImportError.SYSTEM_KEY_UNAVAILABLE)
+        }
+        return SystemKeyManagerFactory(SystemKeyManager(ref.alias, systemKeys))
     }
 
     /**
@@ -48,11 +61,11 @@ object TlsFactory {
      * A socket factory for `HttpsURLConnection`, or `null` when [settings] is
      * empty and the platform default should be used.
      */
-    fun sslSocketFactory(settings: TlsSettings): SSLSocketFactory? {
+    fun sslSocketFactory(settings: TlsSettings, systemKeys: SystemKeys = SystemKeys.Unavailable): SSLSocketFactory? {
         if (settings.isEmpty) return null
         val context = SSLContext.getInstance("TLS")
         context.init(
-            keyManagerFactory(settings)?.keyManagers,
+            keyManagerFactory(settings, systemKeys)?.keyManagers,
             trustManagerFactory(settings)?.trustManagers,
             null,
         )

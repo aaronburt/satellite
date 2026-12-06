@@ -10,6 +10,7 @@
     <string name="error_cert_not_pkcs12">Choose a PKCS#12 file (.p12 or .pfx).</string>
     <string name="error_cert_no_key">That file has no private key, so it cannot identify this device.</string>
     <string name="error_cert_expired">That certificate has expired or is not valid yet.</string>
+    <string name="error_cert_system_unavailable">That certificate is not available. Choose another, or check that it is still installed.</string>
     <string name="error_cert_read">The file could not be read.</string>
     <string name="error_ca_invalid">Choose a CA certificate file (.pem, .crt or .cer).</string>
     <string name="error_correct_fields">Settings were not saved. Correct the highlighted fields.</string>
@@ -62,6 +63,9 @@
     <string name="settings_client_certificate_none">None</string>
     <string name="settings_client_certificate_pending">Selected. It is checked when you save.</string>
     <string name="settings_import_client_certificate">Import .p12 / .pfx</string>
+    <string name="settings_choose_system_certificate">Choose from device</string>
+    <string name="settings_client_certificate_system_store">%1$s (device credential store)</string>
+    <string name="settings_client_certificate_unavailable">This certificate was removed from the device, or Satellite can no longer use it. Connections will fail until you choose it again or remove it.</string>
     <string name="settings_replace_certificate">Replace</string>
     <string name="settings_client_certificate_password">Certificate password</string>
     <string name="settings_ca_certificate">Trusted CA certificate</string>

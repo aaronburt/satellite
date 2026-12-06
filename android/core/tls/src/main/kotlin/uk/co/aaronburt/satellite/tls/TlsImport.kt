@@ -13,6 +13,7 @@ import java.security.cert.X509Certificate
 import java.time.ZoneOffset
 import java.util.Base64
 import uk.co.aaronburt.satellite.model.ClientIdentity
+import uk.co.aaronburt.satellite.model.SystemKeyRef
 
 /** Why a certificate file could not be imported. */
 enum class TlsImportError {
@@ -29,7 +30,10 @@ enum class TlsImportError {
     CERTIFICATE_EXPIRED,
 
     /** The file holds no readable X.509 certificate. */
-    NOT_A_CERTIFICATE
+    NOT_A_CERTIFICATE,
+
+    /** The certificate is no longer in the system credential store, or this app may not use it. */
+    SYSTEM_KEY_UNAVAILABLE
 }
 
 class TlsImportException(val error: TlsImportError, cause: Throwable? = null) : Exception(error.name, cause)
@@ -62,14 +66,28 @@ object TlsImport {
 
         val leaf = chain.first() as? X509Certificate
             ?: throw TlsImportException(TlsImportError.NO_PRIVATE_KEY)
-        try {
-            leaf.checkValidity(java.util.Date(nowMillis))
-        } catch (e: CertificateExpiredException) {
-            throw TlsImportException(TlsImportError.CERTIFICATE_EXPIRED, e)
-        } catch (e: CertificateNotYetValidException) {
-            throw TlsImportException(TlsImportError.CERTIFICATE_EXPIRED, e)
-        }
+        leaf.requireValid(nowMillis)
         ClientIdentity(pkcs12, password, "${leaf.commonName()} · expires ${leaf.expiryDate()}")
+    }
+
+    /**
+     * Describes the system-store certificate [alias] as a [SystemKeyRef], checking
+     * that this app can use its key and that the certificate is currently valid.
+     * Looks the key up, so call it off the main thread.
+     *
+     * @param nowMillis clock override for tests.
+     */
+    fun describeSystemKey(
+        alias: String,
+        keys: SystemKeys,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<SystemKeyRef> = runCatching {
+        val leaf = keys.certificateChain(alias)?.firstOrNull()
+        if (leaf == null || keys.privateKey(alias) == null) {
+            throw TlsImportException(TlsImportError.SYSTEM_KEY_UNAVAILABLE)
+        }
+        leaf.requireValid(nowMillis)
+        SystemKeyRef(alias, "${leaf.commonName()} · expires ${leaf.expiryDate()}")
     }
 
     /**
@@ -108,6 +126,16 @@ object TlsImport {
     // Bouncy Castle provider).
     private fun IOException.isPasswordProblem(): Boolean = generateSequence<Throwable>(this) { it.cause }.any {
         it is UnrecoverableKeyException || it.message?.contains("password", ignoreCase = true) == true
+    }
+
+    private fun X509Certificate.requireValid(nowMillis: Long) {
+        try {
+            checkValidity(java.util.Date(nowMillis))
+        } catch (e: CertificateExpiredException) {
+            throw TlsImportException(TlsImportError.CERTIFICATE_EXPIRED, e)
+        } catch (e: CertificateNotYetValidException) {
+            throw TlsImportException(TlsImportError.CERTIFICATE_EXPIRED, e)
+        }
     }
 
     private fun X509Certificate.commonName(): String {

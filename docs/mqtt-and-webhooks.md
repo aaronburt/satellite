@@ -338,6 +338,17 @@ app makes: MQTT with TLS on, an HTTPS webhook, and the Home Assistant API.
   certificate and its private key, and enter its password. The file is opened
   when you save, so a wrong password, a file without a private key, or an
   expired certificate is reported straight away rather than at connect time.
+- **Choose from device**: instead of importing a file, pick a client
+  certificate that is already installed in Android's credential store (for
+  example one a work profile, MDM or the system *Install a certificate* screen
+  put there). Android shows its own chooser and asks you to let Satellite use
+  it. Satellite stores only the certificate's alias and a description, never the
+  private key, which stays in the system store and is used at connection time.
+  Choosing a device certificate replaces an imported file and the other way
+  round. If the certificate is later removed, or you revoke Satellite's access,
+  Settings says so and connections fail with a clear message (MQTT shows it as
+  the connection error; HTTP posts stop) instead of silently connecting without
+  it; choose it again or remove it.
 - **Trusted CA certificate**: optionally import a PEM or DER `.pem` / `.crt`
   file (a bundle of several is fine). It is trusted **in addition to** the
   system roots, so a private CA or a self-signed server certificate works

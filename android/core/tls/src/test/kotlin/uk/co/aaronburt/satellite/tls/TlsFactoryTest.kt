@@ -10,7 +10,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.model.ClientIdentity
+import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.testing.FakeSystemKeys
 import uk.co.aaronburt.satellite.testing.MtlsTestServer
 import uk.co.aaronburt.satellite.testing.TlsFixtures
 
@@ -120,7 +122,115 @@ class TlsFactoryTest {
         assertTrue(failure is TlsImportException)
     }
 
+    // --- client certificate from the system credential store ---
+
+    private fun systemKeys() = FakeSystemKeys().install(ALIAS, TlsFixtures.CLIENT_P12, TlsFixtures.PASSWORD)
+
+    private fun systemTls(alias: String = ALIAS) = TlsSettings(
+        systemKey = SystemKeyRef(alias, "system"),
+        caCertificatesPem = TlsFixtures.CA_PEM,
+        caLabel = "CA",
+    )
+
+    private fun connect(server: MtlsTestServer, settings: TlsSettings, keys: SystemKeys): Throwable? = runCatching {
+        val factory = requireNotNull(TlsFactory.sslSocketFactory(settings, keys)) { "no socket factory" }
+        (factory.createSocket(InetAddress.getLoopbackAddress(), server.port) as SSLSocket).use { socket ->
+            socket.soTimeout = TIMEOUT_MILLIS
+            socket.startHandshake()
+            socket.inputStream.read()
+        }
+    }.exceptionOrNull()
+
+    @Test
+    fun `presents a client certificate from the system store without importing its key`() {
+        val server = server()
+
+        assertNull(connect(server, systemTls(), systemKeys()))
+
+        assertEquals("CN=${TlsFixtures.CLIENT_COMMON_NAME}", server.next().getOrThrow().clientSubject)
+    }
+
+    @Test
+    fun `a system certificate removed from the store is reported, not silently dropped`() {
+        val keys = systemKeys().apply { remove(ALIAS) }
+
+        val failure = runCatching { TlsFactory.keyManagerFactory(systemTls(), keys) }.exceptionOrNull()
+
+        assertEquals(TlsImportError.SYSTEM_KEY_UNAVAILABLE, (failure as TlsImportException).error)
+    }
+
+    @Test
+    fun `a system certificate is unavailable when no system store is reachable`() {
+        val failure = runCatching { TlsFactory.keyManagerFactory(systemTls()) }.exceptionOrNull()
+
+        assertTrue(failure is TlsImportException)
+    }
+
+    @Test
+    fun `a certificate removed after the connection settings were built is no longer offered`() {
+        val server = server()
+        val keys = systemKeys()
+        val factory = requireNotNull(TlsFactory.sslSocketFactory(systemTls(), keys))
+        keys.remove(ALIAS)
+
+        runCatching {
+            (factory.createSocket(InetAddress.getLoopbackAddress(), server.port) as SSLSocket).use { socket ->
+                socket.soTimeout = TIMEOUT_MILLIS
+                socket.startHandshake()
+                socket.inputStream.read()
+            }
+        }
+
+        assertTrue("the server must reject a client with no certificate", server.next().isFailure)
+    }
+
+    @Test
+    fun `an imported file takes precedence over a system certificate`() {
+        val server = server()
+        val settings = systemTls(alias = "missing").copy(identity = identity())
+
+        assertNull(connect(server, settings, systemKeys()))
+
+        assertEquals("CN=${TlsFixtures.CLIENT_COMMON_NAME}", server.next().getOrThrow().clientSubject)
+    }
+
+    @Test
+    fun `the system key manager only serves its own alias and only matching key types`() {
+        val manager = SystemKeyManager(ALIAS, systemKeys())
+
+        assertEquals(ALIAS, manager.chooseClientAlias(arrayOf("RSA"), null, null))
+        assertEquals(ALIAS, manager.chooseClientAlias(null, null, null))
+        assertNull("an EC-only server must not get an RSA key", manager.chooseClientAlias(arrayOf("EC"), null, null))
+        assertNotNull(manager.getPrivateKey(ALIAS))
+        assertNull(manager.getPrivateKey("other"))
+        assertNull(manager.getCertificateChain("other"))
+        assertNull(manager.getServerAliases("RSA", null))
+    }
+
+    @Test
+    fun `describes a system certificate for display and checks it is usable`() {
+        val keys = systemKeys()
+
+        val ref = TlsImport.describeSystemKey(ALIAS, keys).getOrThrow()
+
+        assertEquals(ALIAS, ref.alias)
+        assertTrue(ref.label, ref.label.startsWith(TlsFixtures.CLIENT_COMMON_NAME))
+        assertTrue(ref.label, "expires" in ref.label)
+        assertEquals(
+            TlsImportError.SYSTEM_KEY_UNAVAILABLE,
+            (TlsImport.describeSystemKey("missing", keys).exceptionOrNull() as TlsImportException).error,
+        )
+        assertEquals(
+            TlsImportError.CERTIFICATE_EXPIRED,
+            (
+                TlsImport.describeSystemKey(ALIAS, keys, nowMillis = Long.MAX_VALUE / 2).exceptionOrNull()
+                    as TlsImportException
+                ).error,
+        )
+    }
+
     private companion object {
+        const val ALIAS = "work-vpn"
         const val TIMEOUT_MILLIS = 10_000
     }
 }
