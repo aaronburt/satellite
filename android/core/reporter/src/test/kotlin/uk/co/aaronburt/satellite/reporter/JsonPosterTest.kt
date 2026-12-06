@@ -168,4 +168,40 @@ class JsonPosterTest {
         assertTrue(result.permanent)
         assertFalse(server.hasConnection())
     }
+
+    @Test
+    fun `the response body is returned for success and error statuses alike`() {
+        val ok = MtlsTestServer(respond = { MtlsTestServer.Reply(200, """{"webhook_id":"abc"}""") })
+            .also { servers += it }
+        val refused = MtlsTestServer(respond = { MtlsTestServer.Reply(401, "no token") }).also { servers += it }
+
+        assertEquals("""{"webhook_id":"abc"}""", post(url(ok), mtls).body)
+        val failure = post(url(refused), mtls)
+        assertEquals(401, failure.code)
+        assertEquals("no token", failure.body)
+    }
+
+    @Test
+    fun `an enormous response is cut rather than read whole`() {
+        val server = MtlsTestServer(respond = {
+            MtlsTestServer.Reply(200, "x".repeat(JsonPoster.MAX_RESPONSE_BYTES * 2))
+        })
+            .also { servers += it }
+
+        assertEquals(JsonPoster.MAX_RESPONSE_BYTES, post(url(server), mtls).body.length)
+    }
+
+    @Test
+    fun `a DELETE carries the token and no body`() {
+        val server = server()
+
+        val result = runBlocking { poster.delete(url(server, "/api/states/sensor.x"), "t0ken", mtls) }
+
+        assertTrue(result.ok)
+        val seen = server.next().getOrThrow()
+        assertTrue(seen.request!!.startsWith("DELETE /api/states/sensor.x "))
+        assertEquals("Bearer t0ken", seen.header("Authorization"))
+        assertNull(seen.header("Content-Type"))
+        assertEquals("", seen.body)
+    }
 }

@@ -2,15 +2,12 @@ package uk.co.aaronburt.satellite.reporter
 
 import android.content.Intent
 import java.net.ServerSocket
-import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import mockwebserver3.Dispatcher
-import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import mockwebserver3.RecordedRequest
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +26,7 @@ import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeHomeAssistant
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.TestDispatchers
 import uk.co.aaronburt.satellite.testing.idleMainLooper
@@ -42,22 +40,18 @@ class HomeAssistantReporterTest {
     private val audio = AudioControls(context)
     private val status = ReporterStatus()
     private val server = MockWebServer()
-    private val requests = CopyOnWriteArrayList<RecordedRequest>()
+    private val home = FakeHomeAssistant()
 
-    /** Status per entity id; anything not listed is accepted. Lets a test fail one entity and then recover. */
-    private val failures = mutableMapOf<String, MutableList<Int>>()
-    private var defaultStatus = 200
+    /** Statuses to answer the next `update_sensor_states` calls with, instead of the model's answer. */
+    private val updateFailures = mutableListOf<Int>()
+    private var alwaysFailUpdates: Int? = null
     private lateinit var settings: FakeSettingsRepository
 
     @Before
     fun setUp() {
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                requests += request
-                val entity = request.url.encodedPath.substringAfterLast('/')
-                val code = failures[entity]?.removeFirstOrNull() ?: defaultStatus
-                return MockResponse.Builder().code(code).build()
-            }
+        server.dispatcher = FakeHomeAssistantDispatcher(home) { request ->
+            val isUpdate = request.body?.utf8()?.contains("update_sensor_states") == true
+            if (isUpdate) updateFailures.removeFirstOrNull() ?: alwaysFailUpdates else null
         }
         server.start()
         context.setBattery(level = 73)
@@ -83,45 +77,139 @@ class HomeAssistantReporterTest {
         r.clock = { testScheduler.currentTime + EPOCH }
     }
 
-    private fun RecordedRequest.entityId() = url.encodedPath.substringAfterLast('/')
-    private fun RecordedRequest.json() = JSONObject(body!!.utf8())
-    private fun requestFor(entityId: String) = requests.last { it.entityId() == entityId }
+    private fun updates() = home.webhookCalls("update_sensor_states")
+    private fun device() = home.devices.values.single()
+
+    // --- registering ---
 
     @Test
-    fun `posts one state per entity to the REST API with the access token`() = runTest {
+    fun `registers the phone with the token and creates its sensors under one device`() = runTest {
         assertTrue(reporter().refresh())
 
-        val battery = requestFor("sensor.test_phone_battery")
-        assertEquals("POST", battery.method)
-        assertEquals("/api/states/sensor.test_phone_battery", battery.url.encodedPath)
-        assertEquals("Bearer llat", battery.headers["Authorization"])
-        assertEquals("application/json", battery.headers["Content-Type"])
-        assertEquals("73", battery.json().getString("state"))
-        assertEquals("Test Phone Battery", battery.json().getJSONObject("attributes").getString("friendly_name"))
-
-        val ids = requests.map { it.entityId() }
-        assertEquals("each entity exactly once", ids.size, ids.toSet().size)
-        assertTrue("more than just the battery: $ids", ids.size > 5)
+        val registration = home.calls.first { it.path == "/api/mobile_app/registrations" }
+        assertEquals("Bearer llat", registration.authorization)
+        assertEquals("Test Phone", registration.json!!.getString("device_name"))
+        assertEquals(FakeSettingsRepository.DEVICE_ID, registration.json!!.getString("device_id"))
+        assertEquals("one device", 1, home.devices.size)
+        assertTrue("sensors were created: ${device().sensors.keys}", device().sensors.size > 5)
+        assertEquals("battery", device().sensors.getValue("battery").getString("unique_id"))
+        assertEquals(73, device().states["battery"])
         assertNotNull(status.lastPublishedAtMillis.value)
     }
 
     @Test
-    fun `controls are never posted, even when enabled, because REST cannot receive their commands`() = runTest {
+    fun `the webhook is called without the token`() = runTest {
+        reporter().refresh()
+
+        assertTrue(home.calls.filter { it.path.startsWith("/api/webhook/") }.all { it.authorization == null })
+    }
+
+    @Test
+    fun `the registration is saved, and a later send reuses it`() = runTest {
+        val reporter = reporter()
+        reporter.refresh()
+        val saved = settings.homeAssistantRegistrationState.value!!
+        assertEquals(device().webhookId, saved.webhookId)
+
+        reporter.refresh()
+
+        assertEquals("registered once", 1, home.registrationCount)
+        assertEquals(2, updates().size)
+    }
+
+    @Test
+    fun `after a restart of the app the saved registration is used, not a new device`() = runTest {
+        reporter().refresh()
+
+        reporter().refresh()
+
+        assertEquals(1, home.registrationCount)
+        assertEquals(1, home.devices.size)
+    }
+
+    @Test
+    fun `a new run tells Home Assistant the current device name and version once`() = runTest {
+        reporter().refresh()
+        assertTrue("a fresh registration is already current", home.webhookCalls("update_registration").isEmpty())
+
+        val restarted = reporter()
+        restarted.refresh()
+        restarted.refresh()
+
+        assertEquals(1, home.webhookCalls("update_registration").size)
+    }
+
+    @Test
+    fun `two sends at the same moment register only once`() = runTest {
+        val reporter = reporter()
+
+        val results = listOf(async { reporter.refresh() }, async { reporter.refresh() }).awaitAll()
+
+        assertEquals(listOf(true, true), results)
+        assertEquals("a second registration would leave a duplicate device", 1, home.registrationCount)
+    }
+
+    @Test
+    fun `pointing at another Home Assistant registers there`() = runTest {
+        val reporter = reporter()
+        reporter.refresh()
+
+        settings.homeAssistantState.value = HomeAssistantSettings("http://127.0.0.1:${server.port}", "llat")
+        reporter.refresh()
+
+        assertEquals(2, home.registrationCount)
+        assertEquals("http://127.0.0.1:${server.port}", settings.homeAssistantRegistrationState.value!!.url)
+    }
+
+    @Test
+    fun `a registration that is gone is replaced and the states are still delivered`() = runTest {
+        val reporter = reporter()
+        reporter.refresh()
+        val old = device().webhookId
+        home.removeAllRegistrations()
+
+        assertTrue(reporter.refresh())
+
+        assertEquals(2, home.registrationCount)
+        assertTrue(device().webhookId != old)
+        assertEquals(73, device().states["battery"])
+        assertEquals(device().webhookId, settings.homeAssistantRegistrationState.value!!.webhookId)
+    }
+
+    @Test
+    fun `a registration forgotten across a restart of Home Assistant is replaced too`() = runTest {
+        home.unknownWebhook = FakeHomeAssistant.UnknownWebhook.EMPTY_OK
+        val reporter = reporter()
+        reporter.refresh()
+        home.removeAllRegistrations()
+
+        assertTrue(reporter.refresh())
+
+        assertEquals(2, home.registrationCount)
+        assertEquals(73, device().states["battery"])
+    }
+
+    @Test
+    fun `old REST entities are removed when switching so the new ones keep their names`() = runTest {
+        home.legacyStates += "sensor.test_phone_battery"
+
+        reporter().refresh()
+
+        assertTrue(home.legacyStates.isEmpty())
+        assertTrue(home.calls.any { it.method == "DELETE" && it.path == "/api/states/sensor.test_phone_battery" })
+    }
+
+    @Test
+    fun `controls are never reported, even when enabled, because only MQTT can receive their commands`() = runTest {
         settings.setControlEnabled(CONTROL_VOLUME, true)
 
         reporter().refresh()
 
-        assertTrue(requests.none { it.entityId().startsWith("number.") || it.entityId().startsWith("switch.") })
+        assertFalse(CONTROL_VOLUME in device().sensors.keys)
+        assertTrue(device().sensors.values.none { it.getString("type") !in setOf("sensor", "binary_sensor") })
     }
 
-    @Test
-    fun `a pasted api suffix on the URL still reaches the API`() = runTest {
-        settings.homeAssistantState.value = HomeAssistantSettings(server.url("/api/").toString(), "llat")
-
-        assertTrue(reporter().refresh())
-
-        assertEquals("/api/states/sensor.test_phone_battery", requestFor("sensor.test_phone_battery").url.encodedPath)
-    }
+    // --- not sending ---
 
     @Test
     fun `does nothing without a URL or a token`() = runTest {
@@ -139,87 +227,27 @@ class HomeAssistantReporterTest {
     }
 
     @Test
-    fun `an entity Home Assistant rejects counts as not sent and is not retried`() = runTest {
-        failures["sensor.test_phone_battery"] = mutableListOf(400)
+    fun `a rejected token is not retried and nothing is saved`() = runTest {
+        settings.homeAssistantState.value = HomeAssistantSettings(server.url("/").toString(), "wrong")
 
         assertFalse(reporter().refresh())
-        val first = requests.size
+        val first = server.requestCount
         settle(10 * 60_000)
 
-        assertEquals("a 400 will not improve by retrying", first, requests.size)
+        assertEquals("a 401 will not improve by retrying", first, server.requestCount)
+        assertNull(settings.homeAssistantRegistrationState.value)
         assertNull(status.lastPublishedAtMillis.value)
-        assertTrue("the other entities still went out", first > 1)
     }
 
     @Test
-    fun `a rejected token is not retried`() = runTest {
-        defaultStatus = 401
+    fun `an instance without the mobile app integration is not retried`() = runTest {
+        home.mobileAppEnabled = false
 
         assertFalse(reporter().refresh())
-        val first = requests.size
+        val first = server.requestCount
         settle(10 * 60_000)
 
-        assertEquals(first, requests.size)
-        assertNull(status.lastPublishedAtMillis.value)
-    }
-
-    @Test
-    fun `only the entities that failed are retried, then the snapshot counts as published`() = runTest {
-        failures["sensor.test_phone_battery"] = mutableListOf(503, 503)
-        val reporter = reporter()
-
-        assertFalse(reporter.refresh())
-        val firstRound = requests.size
-        assertNull(status.lastPublishedAtMillis.value)
-
-        settle(999)
-        assertEquals("waits the 1s backoff", firstRound, requests.size)
-        settle(1)
-        assertEquals("only the battery is resent", firstRound + 1, requests.size)
-        assertEquals("sensor.test_phone_battery", requests.last().entityId())
-        assertNull(status.lastPublishedAtMillis.value)
-
-        settle(2_000)
-        assertEquals(firstRound + 2, requests.size)
-        assertNotNull("published once everything is accepted", status.lastPublishedAtMillis.value)
-        settle(60_000)
-        assertEquals("no more retries after success", firstRound + 2, requests.size)
-    }
-
-    @Test
-    fun `retries keep the original values`() = runTest {
-        failures["sensor.test_phone_battery"] = mutableListOf(500)
-        val reporter = reporter()
-        reporter.refresh()
-        assertEquals("73", requestFor("sensor.test_phone_battery").json().getString("state"))
-
-        context.setBattery(level = 20)
-        settle(1_000)
-
-        val resent = requests.last().json().getString("state")
-        assertEquals("the retry resends the snapshot, not a fresh reading", "73", resent)
-    }
-
-    @Test
-    fun `a snapshot with a rejected entity is not marked published even after the rest are retried`() = runTest {
-        failures["sensor.test_phone_battery"] = mutableListOf(400)
-        failures["binary_sensor.test_phone_charging"] = mutableListOf(503)
-
-        reporter().refresh()
-        settle(10_000)
-
-        assertNull(status.lastPublishedAtMillis.value)
-    }
-
-    @Test
-    fun `offline delivery gives up after the attempt limit`() = runTest {
-        defaultStatus = 503
-        reporter().refresh()
-        val perRound = requests.size
-
-        settle(10 * 60_000)
-
-        assertEquals(WebhookDeliveryPolicy.MAX_ATTEMPTS * perRound, requests.size)
+        assertEquals(first, server.requestCount)
         assertNull(status.lastPublishedAtMillis.value)
     }
 
@@ -239,73 +267,138 @@ class HomeAssistantReporterTest {
         assertFalse(reporter().refresh())
     }
 
+    // --- retrying ---
+
     @Test
-    fun `start posts straight away and again whenever the connection settings change`() = runTest {
+    fun `a failed send is retried after the backoff and then counts as published`() = runTest {
+        updateFailures += listOf(503, 503)
+        val reporter = reporter()
+
+        assertFalse(reporter.refresh())
+        assertEquals(1, updates().size)
+        assertNull(status.lastPublishedAtMillis.value)
+
+        settle(999)
+        assertEquals("waits the 1s backoff", 1, updates().size)
+        settle(1)
+        assertEquals(2, updates().size)
+        assertNull(status.lastPublishedAtMillis.value)
+
+        settle(2_000)
+        assertEquals(3, updates().size)
+        assertNotNull("published once everything is accepted", status.lastPublishedAtMillis.value)
+        settle(60_000)
+        assertEquals("no more retries after success", 3, updates().size)
+    }
+
+    @Test
+    fun `retries keep the original values`() = runTest {
+        updateFailures += 500
+        val reporter = reporter()
+        reporter.refresh()
+
+        context.setBattery(level = 20)
+        settle(1_000)
+
+        assertEquals("the retry resends the snapshot, not a fresh reading", 73, device().states["battery"])
+    }
+
+    @Test
+    fun `a new send replaces a retry in progress`() = runTest {
+        updateFailures += 500
+        val reporter = reporter()
+        reporter.refresh()
+
+        context.setBattery(level = 20)
+        assertTrue(reporter.refresh())
+        settle(60_000)
+
+        assertEquals(20, device().states["battery"])
+        assertEquals("the stale retry never ran", 2, updates().size)
+    }
+
+    @Test
+    fun `offline delivery gives up after the attempt limit`() = runTest {
+        reporter().refresh() // register while Home Assistant is up
+        alwaysFailUpdates = 503
+        val before = updates().size
+        reporter().refresh()
+
+        settle(10 * 60_000)
+
+        assertEquals(WebhookDeliveryPolicy.MAX_ATTEMPTS, updates().size - before)
+        assertEquals(1, home.registrationCount)
+    }
+
+    // --- scheduling ---
+
+    @Test
+    fun `start sends straight away and again whenever the connection settings change`() = runTest {
         reporter().start()
         settle()
-        val first = requests.size
+        val first = updates().size
         assertTrue(first > 0)
 
         settings.saveHomeAssistantSettings(HomeAssistantSettings(server.url("/").toString(), "new-token"))
         settle()
 
-        assertTrue(requests.size > first)
-        assertEquals("Bearer new-token", requests.last().headers["Authorization"])
+        assertTrue(updates().size > first)
+        assertEquals("the same registration, only the token changed", 1, home.registrationCount)
     }
 
     @Test
-    fun `changing the certificates posts again`() = runTest {
+    fun `changing the certificates sends again`() = runTest {
         reporter().start()
         settle()
-        val first = requests.size
+        val first = updates().size
 
         settings.saveTlsSettings(TlsSettings(caCertificatesPem = "x", caLabel = "CA"))
         settle()
 
-        assertTrue("new certificates mean the connection must be re-established", requests.size > first)
+        assertTrue("new certificates mean the connection must be re-established", updates().size > first)
     }
 
     @Test
-    fun `start posts on the configured interval`() = runTest {
+    fun `start sends on the configured interval`() = runTest {
         settings.updateIntervalState.value = UpdateInterval.THIRTY_SECONDS
         reporter().start()
         settle()
-        val first = requests.size
+        val first = updates().size
 
         settle(30_000)
-        assertEquals(2 * first, requests.size)
+        assertEquals(first + 1, updates().size)
         settle(30_000)
-        assertEquals(3 * first, requests.size)
+        assertEquals(first + 2, updates().size)
     }
 
     @Test
-    fun `event-driven mode posts shortly after a relevant broadcast`() = runTest {
+    fun `event-driven mode sends shortly after a relevant broadcast`() = runTest {
         settings.updateModeState.value = UpdateMode.EVENT_DRIVEN
         reporter().start()
         settle()
-        val first = requests.size
+        val first = updates().size
 
         context.sendBroadcast(Intent(Intent.ACTION_POWER_CONNECTED))
         idleMainLooper()
         settle(2_500)
 
-        assertTrue(requests.size > first)
+        assertTrue(updates().size > first)
     }
 
     @Test
-    fun `stop ends all posting`() = runTest {
+    fun `stop ends all sending`() = runTest {
         settings.updateIntervalState.value = UpdateInterval.THIRTY_SECONDS
         val reporter = reporter()
         reporter.start()
         settle()
-        val first = requests.size
+        val first = server.requestCount
 
         reporter.stop()
         settle(61_000)
         settings.saveHomeAssistantSettings(HomeAssistantSettings(server.url("/").toString(), "again"))
         settle()
 
-        assertEquals(first, requests.size)
+        assertEquals(first, server.requestCount)
     }
 
     @Test
@@ -314,9 +407,9 @@ class HomeAssistantReporterTest {
         reporter.start()
         reporter.start()
         settle()
-        val ids = requests.map { it.entityId() }
 
-        assertEquals("one post per entity, not one per start()", ids.size, ids.toSet().size)
+        assertEquals("one device, not one per start()", 1, home.devices.size)
+        assertEquals(1, home.registrationCount)
     }
 
     private companion object {

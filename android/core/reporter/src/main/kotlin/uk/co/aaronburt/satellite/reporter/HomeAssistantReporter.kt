@@ -16,8 +16,8 @@ import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
-import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
-import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder.StatePost
+import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
 import uk.co.aaronburt.satellite.tls.SystemKeys
@@ -25,19 +25,20 @@ import uk.co.aaronburt.satellite.update.NoUpdateStates
 import uk.co.aaronburt.satellite.update.UpdateStatesSource
 
 /**
- * Reports device state straight to Home Assistant's REST API, authenticated with
- * a long-lived access token: one `POST /api/states/<entity_id>` per entity.
- * Honours the same update mode/interval settings as the other reporters and
- * the same mutual-TLS settings as the webhook.
+ * Reports device state to Home Assistant through its mobile app integration, the way the official
+ * companion apps do. The first report registers this phone (the long-lived access token is used for
+ * that once and for nothing else), which gives Home Assistant a **device**; every sensor is then
+ * created under it with a stable unique id, so entities are grouped, can be renamed or assigned to
+ * areas, keep their history, and survive Home Assistant restarts. After that, all states travel in
+ * one request to the registration's webhook.
  *
- * Entities are created by the first post and are not tied to a device or
- * config entry, so Home Assistant forgets them on restart until the next post
- * (at most one interval). Use MQTT for entities that survive restarts, for
- * device grouping, and for controls.
+ * The registration is stored (the webhook id encrypted) and reused. If Home Assistant says it no longer
+ * exists, or the instance URL changed, the app registers again. Honours the same update
+ * mode/interval and mutual-TLS settings as the other reporters. Controls and the update entity are
+ * not reported: use MQTT for those, since only MQTT lets Home Assistant send commands back.
  *
- * Posts that fail are retried per [WebhookDeliveryPolicy], resending only the
- * entities that did not get through. A new publish, stop() or changed settings
- * cancels any retry in progress.
+ * A report that fails is retried per [WebhookDeliveryPolicy]. A new report, stop() or changed
+ * settings cancels any retry in progress.
  */
 @Singleton
 @Suppress("LongParameterList") // Hilt-injected collaborators
@@ -52,7 +53,8 @@ class HomeAssistantReporter @Inject constructor(
     systemKeys: SystemKeys = SystemKeys.Unavailable
 ) {
 
-    private val poster = JsonPoster(dispatchers, systemKeys)
+    private val session =
+        MobileAppSession(settingsRepository, MobileAppClient(JsonPoster(dispatchers, systemKeys)), context)
 
     private var settingsJob: Job? = null
     private var periodicJob: Job? = null
@@ -116,83 +118,49 @@ class HomeAssistantReporter @Inject constructor(
         retryJob?.cancel()
         retryJob = null
 
-        val settings = settingsRepository.homeAssistantSettings.first()
-        if (settings == null || settings.url.isBlank() || settings.accessToken.isBlank()) return false
+        val settings = usableSettings() ?: return false
+        val readings = readings()
+        if (readings.isEmpty()) return false
 
+        val capturedAt = clock()
+        val failure = session.deliver(settings, readings) ?: run {
+            status.markPublished()
+            return true
+        }
+        if (failure.retryable) {
+            retryJob = appScope.launch { retry(readings, capturedAt, failure) }
+        }
+        return false
+    }
+
+    private suspend fun usableSettings(): HomeAssistantSettings? =
+        settingsRepository.homeAssistantSettings.first()?.takeIf { it.url.isNotBlank() && it.accessToken.isNotBlank() }
+
+    private suspend fun readings(): List<HomeAssistantMobileApp.Reading> {
         val enabledControls = settingsRepository.enabledControls.first()
         val activeKeys = EntityCatalog.activeKeys(enabledControls)
         val states = runCatching { telemetry.read() + updateStates.read() }
             .getOrDefault(emptyMap())
             .filterKeys { it in activeKeys }
-        val capturedAt = clock()
-        val posts = HomeAssistantStateBuilder.build(
-            deviceId = settingsRepository.deviceId(),
-            deviceName = settingsRepository.deviceName(),
+        return HomeAssistantMobileApp.readings(
             specs = EntityCatalog.all.filter { EntityCatalog.isExposed(it, enabledControls) },
             states = states,
         )
-        if (posts.isEmpty()) return false
-
-        val failures = send(posts, settings.url, settings.accessToken)
-        if (failures.isEmpty()) {
-            status.markPublished()
-            return true
-        }
-        if (failures.any { it.second.retryable }) {
-            retryJob = appScope.launch { retry(failures, capturedAt) }
-        }
-        return false
     }
 
-    /**
-     * Posts every entity and returns the ones that did not go through. An
-     * unreachable server aborts the round, so a dead connection costs one
-     * timeout rather than one per entity.
-     */
-    private suspend fun send(
-        posts: List<StatePost>,
-        baseUrl: String,
-        token: String
-    ): List<Pair<StatePost, PostResult>> {
-        val tls = settingsRepository.tlsSettings.first()
-        val failures = mutableListOf<Pair<StatePost, PostResult>>()
-        var unreachable: PostResult? = null
-        for (post in posts) {
-            // No response at all: don't try the rest, they will fail the same way.
-            val result = unreachable ?: poster.post(
-                HomeAssistantStateBuilder.statesUrl(baseUrl, post.entityId),
-                post.body,
-                token,
-                tls,
-            )
-            if (!result.ok) failures += post to result
-            if (result.code == null) unreachable = result
-        }
-        return failures
-    }
-
-    /** Resends only what failed, with the original values, until the policy gives up. */
-    private suspend fun retry(first: List<Pair<StatePost, PostResult>>, capturedAt: Long) {
-        // Permanent failures (e.g. a rejected entity) will not improve by waiting, and
-        // they mean this snapshot never fully arrives, so it is never marked published.
-        var failures = first.filter { it.second.retryable }
-        var permanent = first.size - failures.size
+    /** Resends the same snapshot, with the original values, until the policy gives up. */
+    private suspend fun retry(readings: List<HomeAssistantMobileApp.Reading>, capturedAt: Long, first: PostResult) {
+        var failure = first
         for (attempt in 2..WebhookDeliveryPolicy.MAX_ATTEMPTS) {
-            val retryAfter = failures.maxOf { it.second.retryAfterMillis }
-            delay(WebhookDeliveryPolicy.delayMillis(attempt, retryAfter, jitter()))
+            delay(WebhookDeliveryPolicy.delayMillis(attempt, failure.retryAfterMillis, jitter()))
             if (clock() - capturedAt > WebhookDeliveryPolicy.MAX_AGE_MILLIS) return
-            val current = settingsRepository.homeAssistantSettings.first()
-            if (current == null || current.url.isBlank() || current.accessToken.isBlank()) return
+            val current = usableSettings() ?: return
 
-            failures = send(failures.map { it.first }, current.url, current.accessToken)
-            if (failures.isEmpty()) {
-                if (permanent == 0) status.markPublished()
+            failure = session.deliver(current, readings) ?: run {
+                status.markPublished()
                 return
             }
-            val stillRetryable = failures.filter { it.second.retryable }
-            permanent += failures.size - stillRetryable.size
-            failures = stillRetryable
-            if (failures.isEmpty()) return
+            if (!failure.retryable) return
         }
     }
 

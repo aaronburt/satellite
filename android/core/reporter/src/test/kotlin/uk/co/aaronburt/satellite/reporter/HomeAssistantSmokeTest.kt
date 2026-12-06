@@ -31,9 +31,12 @@ import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_REFRESH
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
+import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
+import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ConnectionState
+import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.mqtt.HiveMqttClient
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 import uk.co.aaronburt.satellite.telemetry.AudioControls
@@ -101,6 +104,7 @@ class HomeAssistantSmokeTest {
         }
         scope.cancel()
         removeDevice()
+        runCatching { removeMobileAppDevice() }
     }
 
     private fun startApp(enabledControls: Set<String>) = runBlocking {
@@ -249,6 +253,119 @@ class HomeAssistantSmokeTest {
         }
     }
 
+    // --- the mobile app transport, against the real mobile_app integration ---
+
+    private fun mobileAppReporter(): HomeAssistantReporter {
+        settings = FakeSettingsRepository(
+            homeAssistant = HomeAssistantSettings(haUrl!!, env.getValue("SATELLITE_HA_TOKEN")),
+            deviceIdValue = deviceId,
+            deviceName = deviceName,
+        )
+        return HomeAssistantReporter(
+            settingsRepository = settings,
+            telemetry = DeviceStateReader(context, audio),
+            status = ReporterStatus(),
+            dispatchers = TestDispatchers(Dispatchers.IO),
+            context = context,
+            appScope = scope,
+        )
+    }
+
+    /** The mobile_app entities Home Assistant has for this run's device, by friendly name. */
+    private fun mobileAppStates(): Map<String, JSONObject> {
+        val ids = ha.template(
+            "{{ integration_entities('mobile_app') | select('is_device_attr', 'name', '$deviceName') " +
+                "| list | tojson }}",
+        ).let { JSONArray(it) }.let { array -> List(array.length()) { array.getString(it) } }.toSet()
+        return ha.states()
+            .filter { it.getString("entity_id") in ids }
+            .associateBy { it.getJSONObject("attributes").optString("friendly_name") }
+    }
+
+    private fun reportedSpecs() = DeviceStateReader(context, audio).read().keys.let { keys ->
+        EntityCatalog.entities.filter { it.key in keys && HomeAssistantMobileApp.supports(it) }
+    }
+
+    @Test
+    fun `the mobile app transport gives Home Assistant one device with every reported sensor and its state`() {
+        assertTrue(runBlocking { mobileAppReporter().refresh() })
+
+        eventually("every reported sensor exists under the device") {
+            val states = mobileAppStates()
+            val specs = reportedSpecs()
+            assertTrue(specs.isNotEmpty())
+            specs.forEach { spec ->
+                assertTrue("missing ${spec.key}; HA has ${states.keys}", "$deviceName ${spec.name}" in states)
+            }
+            assertEquals("64", states.getValue("$deviceName Battery").getString("state"))
+            val charging = states.getValue("$deviceName Charging").getString("state")
+            assertTrue("a binary sensor is on or off, not $charging", charging in setOf("on", "off"))
+        }
+        val devices = ha.template(
+            "{{ integration_entities('mobile_app') | map('device_id') | unique | list | length }}"
+        )
+        assertTrue("the entities belong to a device", devices.trim().toInt() >= 1)
+    }
+
+    @Test
+    fun `the mobile app transport updates states in place and registers only once`() {
+        val reporter = mobileAppReporter()
+        assertTrue(runBlocking { reporter.refresh() })
+        val webhookId = runBlocking { settings.homeAssistantRegistration.first() }!!.webhookId
+
+        context.setBattery(level = 31)
+        assertTrue(runBlocking { reporter.refresh() })
+
+        eventually("the new battery level arrives") {
+            assertEquals("31", mobileAppStates().getValue("$deviceName Battery").getString("state"))
+        }
+        assertEquals(webhookId, runBlocking { settings.homeAssistantRegistration.first() }!!.webhookId)
+        assertEquals(1, ha.configEntries("mobile_app").count { it.getString("title") == deviceName })
+    }
+
+    @Test
+    fun `a device deleted in Home Assistant is registered again on the next report`() {
+        val reporter = mobileAppReporter()
+        assertTrue(runBlocking { reporter.refresh() })
+        val first = runBlocking { settings.homeAssistantRegistration.first() }!!.webhookId
+        removeMobileAppDevice()
+
+        assertTrue("the app must notice and register again", runBlocking { reporter.refresh() })
+
+        val second = runBlocking { settings.homeAssistantRegistration.first() }!!.webhookId
+        assertTrue("a new registration", first != second)
+        eventually("the sensors exist again under the new device") {
+            assertEquals("64", mobileAppStates().getValue("$deviceName Battery").getString("state"))
+        }
+    }
+
+    @Test
+    fun `entities left by the old REST transport are replaced, not duplicated`() {
+        val legacyId = HomeAssistantStateBuilder.entityId(
+            deviceName,
+            EntityCatalog.entities.first {
+                it.key == "battery"
+            }
+        )
+        ha.setState(legacyId, "12")
+
+        assertTrue(runBlocking { mobileAppReporter().refresh() })
+
+        eventually("the new battery sensor took the old entity's name") {
+            val state = ha.states().single { it.getString("entity_id") == legacyId }
+            assertEquals("64", state.getString("state"))
+            assertEquals("$deviceName Battery", state.getJSONObject("attributes").getString("friendly_name"))
+        }
+        assertTrue(ha.states().none { it.getString("entity_id") == legacyId + "_2" })
+    }
+
+    /** Deletes this run's mobile app registration in Home Assistant, as removing the device would. */
+    private fun removeMobileAppDevice() {
+        ha.configEntries("mobile_app").filter { it.getString("title") == deviceName }.forEach {
+            ha.deleteConfigEntry(it.getString("entry_id"))
+        }
+    }
+
     /** Clears every retained topic this run wrote; an empty discovery deletes the device in HA. */
     private suspend fun removeDevice() {
         val cleaner = HiveMqttClient(TestDispatchers(Dispatchers.IO))
@@ -289,6 +406,20 @@ class HomeAssistantSmokeTest {
 
         fun template(template: String): String =
             send(request("/api/template").POST(body(JSONObject().put("template", template))))
+
+        /** Sets a plain state, as the old REST transport did. */
+        fun setState(entityId: String, state: String) {
+            send(request("/api/states/$entityId").POST(body(JSONObject().put("state", state))))
+        }
+
+        fun configEntries(domain: String): List<JSONObject> =
+            JSONArray(send(request("/api/config/config_entries/entry?domain=$domain").GET())).let { array ->
+                List(array.length()) { array.getJSONObject(it) }
+            }
+
+        fun deleteConfigEntry(entryId: String) {
+            send(request("/api/config/config_entries/entry/$entryId").DELETE())
+        }
 
         fun callService(domain: String, service: String, data: JSONObject) {
             send(request("/api/services/$domain/$service").POST(body(data)))

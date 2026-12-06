@@ -30,6 +30,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import uk.co.aaronburt.satellite.model.BrokerSettings
 import uk.co.aaronburt.satellite.model.ClientIdentity
+import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.SystemKeyRef
 import uk.co.aaronburt.satellite.model.ThemePreference
@@ -441,6 +442,69 @@ class DataStoreSettingsRepositoryTest {
         cipher.failDecrypt = true
 
         assertEquals(HomeAssistantSettings("https://ha.local", ""), repo.homeAssistantSettings.first())
+    }
+
+    private val registration = HomeAssistantRegistration(
+        url = "https://ha.local:8123",
+        webhookId = "0123456789abcdef",
+        cloudhookUrl = "https://hooks.nabu.casa/secret-hook",
+    )
+
+    @Test
+    fun `no Home Assistant registration is saved at first`() = runTest {
+        assertNull(repository().homeAssistantRegistration.first())
+    }
+
+    @Test
+    fun `a Home Assistant registration round trips and survives a restart`() = runTest {
+        repository().saveHomeAssistantRegistration(registration)
+
+        assertEquals(registration, reopen().homeAssistantRegistration.first())
+    }
+
+    @Test
+    fun `a registration without a cloudhook round trips`() = runTest {
+        val plain = registration.copy(cloudhookUrl = null)
+        repository().saveHomeAssistantRegistration(plain)
+
+        assertEquals(plain, reopen().homeAssistantRegistration.first())
+    }
+
+    @Test
+    fun `the webhook id and cloudhook are encrypted at rest`() = runTest {
+        repository().saveHomeAssistantRegistration(registration)
+
+        val stored = raw().asMap().values.map { it.toString() }
+        assertTrue(stored.none { it.contains("0123456789abcdef") || it.contains("secret-hook") })
+    }
+
+    @Test
+    fun `forgetting the registration removes everything it stored`() = runTest {
+        val repo = repository()
+        repo.saveHomeAssistantRegistration(registration)
+        repo.saveHomeAssistantRegistration(null)
+
+        assertNull(repo.homeAssistantRegistration.first())
+        assertTrue(raw().asMap().keys.none { it.name.contains("home_assistant_webhook") })
+        assertTrue(raw().asMap().keys.none { it.name.contains("home_assistant_cloudhook") })
+    }
+
+    @Test
+    fun `a registration that cannot be decrypted reads as absent so the app registers again`() = runTest {
+        val repo = repository()
+        repo.saveHomeAssistantRegistration(registration)
+        cipher.failDecrypt = true
+
+        assertNull(repo.homeAssistantRegistration.first())
+    }
+
+    @Test
+    fun `saving new connection settings keeps the registration`() = runTest {
+        val repo = repository()
+        repo.saveHomeAssistantRegistration(registration)
+        repo.saveHomeAssistantSettings(HomeAssistantSettings("https://ha.local:8123", "new-token"))
+
+        assertEquals(registration, repo.homeAssistantRegistration.first())
     }
 
     private val identity =
