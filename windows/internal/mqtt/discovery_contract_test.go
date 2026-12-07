@@ -109,6 +109,9 @@ func TestDiscoveryPayloadsAreValidForHomeAssistant(t *testing.T) {
 			if strings.HasPrefix(item.Key, "screen_thumbnail_display_") && len(item.Payload) == 0 {
 				continue
 			}
+			if item.Key == "uptime" && len(item.Payload) == 0 {
+				continue // retired, only listed so its old retained message is cleared
+			}
 			t.Errorf("%s: everything is exposed, item should be enabled", item.Key)
 			continue
 		}
@@ -331,5 +334,71 @@ func TestCommandAllowedGatesEachActionBySetting(t *testing.T) {
 	}
 	if acceptsCommands(config.ExposeConfig{CPU: true, Notifications: true}) {
 		t.Error("no command settings enabled, should not subscribe")
+	}
+}
+
+func TestLastBootReplacesUptime(t *testing.T) {
+	stubHardware(t, []telemetry.DiskInfo{{Mount: "/"}}, nil)
+	cfg := config.DefaultConfig()
+	cfg.NodeID = "node"
+	cfg.Expose = everythingExposed()
+
+	items := map[string]DiscoveryItem{}
+	for _, item := range GetAllDiscoveryItems(cfg, true, allCaps()) {
+		items[item.Key] = item
+	}
+
+	boot, ok := items["last_boot"]
+	if !ok || !boot.ShouldRun {
+		t.Fatalf("last_boot should be published: %+v", boot)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(boot.Payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p["device_class"] != "timestamp" {
+		t.Errorf("last_boot device_class = %v, want timestamp", p["device_class"])
+	}
+	if _, has := p["unit_of_measurement"]; has {
+		t.Error("a timestamp sensor must not have a unit")
+	}
+
+	old, ok := items["uptime"]
+	if !ok {
+		t.Fatal("uptime must stay listed so the retained message of older versions is cleared")
+	}
+	if old.ShouldRun || len(old.Payload) != 0 {
+		t.Errorf("uptime must be cleared, got ShouldRun=%v payload=%q", old.ShouldRun, old.Payload)
+	}
+	if !strings.HasSuffix(old.Topic, "_uptime/config") {
+		t.Errorf("uptime topic = %q", old.Topic)
+	}
+}
+
+func TestDriveFreeSpaceSensorIsInGigabytes(t *testing.T) {
+	stubHardware(t, []telemetry.DiskInfo{{Mount: "C:"}}, nil)
+	cfg := config.DefaultConfig()
+	cfg.NodeID = "node"
+	cfg.Expose = everythingExposed()
+
+	var free *DiscoveryItem
+	for _, item := range GetAllDiscoveryItems(cfg, true, allCaps()) {
+		if item.Key == "drive_c_free" {
+			it := item
+			free = &it
+		}
+	}
+	if free == nil || !free.ShouldRun {
+		t.Fatal("expected an enabled drive_c_free sensor")
+	}
+	var p map[string]any
+	if err := json.Unmarshal(free.Payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p["unit_of_measurement"] != "GB" || p["device_class"] != "data_size" || p["state_class"] != "measurement" {
+		t.Errorf("unexpected metadata: %v", p)
+	}
+	if tpl, _ := p["value_template"].(string); !strings.Contains(tpl, "free_gb") || !strings.Contains(tpl, "'C:'") {
+		t.Errorf("value_template does not read free_gb of C:: %q", tpl)
 	}
 }

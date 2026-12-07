@@ -192,7 +192,7 @@ tmpfs /run tmpfs rw 0 0
 	var mounts []string
 	for _, d := range drives {
 		mounts = append(mounts, d.Mount)
-		if d.TotalGB <= 0 || d.UsedGB < 0 || d.UsedPercent < 0 || d.UsedPercent > 100 {
+		if d.TotalGB <= 0 || d.UsedGB < 0 || d.UsedPercent < 0 || d.UsedPercent > 100 || d.FreeGB < 0 || d.FreeGB > d.TotalGB {
 			t.Errorf("implausible drive %+v", d)
 		}
 	}

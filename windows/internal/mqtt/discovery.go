@@ -252,20 +252,28 @@ func GetAllDiscoveryItems(cfg config.Config, hasBattery bool, platformCaps ...ca
 			},
 		},
 		{
-			Key:       "uptime",
+			Key:       "last_boot",
 			ShouldRun: cfg.Expose.Uptime && isCap("uptime"),
 			Payload: EntityDiscoveryPayload{
 				Component:         "sensor",
-				Name:              "Uptime",
+				Name:              "Last boot",
 				StateTopic:        stateTopic,
-				ValueTemplate:     "{{ (value_json.uptime_seconds / 3600) | round(1) }}",
-				UniqueID:          nodeID + "_uptime",
+				ValueTemplate:     "{{ value_json.last_boot if value_json.last_boot is defined else None }}",
+				UniqueID:          nodeID + "_last_boot",
 				Device:            device,
 				AvailabilityTopic: availTopic,
-				UnitOfMeasurement: "h",
-				DeviceClass:       "duration",
-				StateClass:        "measurement",
-				Icon:              "mdi:clock-outline",
+				DeviceClass:       "timestamp",
+				Icon:              "mdi:restart",
+			},
+		},
+		{
+			// Retired: replaced by "last_boot", which does not change on every report.
+			// Listed so the retained discovery message of older versions is cleared.
+			Key:       "uptime",
+			ShouldRun: false,
+			Payload: EntityDiscoveryPayload{
+				Component: "sensor",
+				UniqueID:  nodeID + "_uptime",
 			},
 		},
 		{
@@ -759,6 +767,27 @@ func GetAllDiscoveryItems(cfg config.Config, hasBattery bool, platformCaps ...ca
 				Key:       "drive_" + cleanMount,
 				Topic:     dTopic,
 				Payload:   b,
+				ShouldRun: true,
+			})
+			freeTopic := fmt.Sprintf("homeassistant/sensor/%s/%s_drive_%s_free/config", discoveryID(nodeID), discoveryID(nodeID), cleanMount)
+			freePayload := EntityDiscoveryPayload{
+				Component:         "sensor",
+				Name:              fmt.Sprintf("Disk %s Free", d.Mount),
+				StateTopic:        stateTopic,
+				ValueTemplate:     fmt.Sprintf("{{ (value_json.drives | selectattr('mount', 'equalto', '%s') | map(attribute='free_gb') | first) if value_json.drives is defined else None }}", strings.ReplaceAll(d.Mount, "'", "\\'")),
+				UniqueID:          fmt.Sprintf("%s_drive_%s_free", nodeID, cleanMount),
+				Device:            device,
+				AvailabilityTopic: availTopic,
+				UnitOfMeasurement: "GB",
+				DeviceClass:       "data_size",
+				StateClass:        "measurement",
+				Icon:              "mdi:harddisk",
+			}
+			bFree, _ := json.Marshal(freePayload)
+			items = append(items, DiscoveryItem{
+				Key:       "drive_" + cleanMount + "_free",
+				Topic:     freeTopic,
+				Payload:   bFree,
 				ShouldRun: true,
 			})
 		}

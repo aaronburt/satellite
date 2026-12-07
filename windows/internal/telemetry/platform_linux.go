@@ -168,6 +168,7 @@ func GetAllDrives() []DiskInfo {
 			UsedGB:      usedGB,
 			TotalGB:     totalGB,
 			UsedPercent: pct,
+			FreeGB:      math.Round((float64(freeBytes)/(1024*1024*1024))*100) / 100,
 		})
 	}
 	return drives

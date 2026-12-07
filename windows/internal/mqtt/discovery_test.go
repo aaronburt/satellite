@@ -41,6 +41,7 @@ func TestGetAllDiscoveryItems(t *testing.T) {
 		"cpu",
 		"memory_percent",
 		"local_ip",
+		"last_boot",
 		"uptime",
 		"session_locked",
 	}

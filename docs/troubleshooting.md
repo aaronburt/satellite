@@ -152,6 +152,22 @@ gigabytes (`GB`, two decimals) instead of bytes, and **Uptime** is replaced by
 - Last boot only changes after a real reboot (or a clock correction over five
   seconds), so it does not write a new state every report.
 
+## Desktop storage, uptime and Wi-Fi sensors changed after updating
+
+The Windows and Linux agent now matches the Android sensors:
+
+- **Uptime** is replaced by **Last boot**, a timestamp that only changes after a
+  real reboot (or a clock correction over five seconds). Over MQTT the old
+  **Uptime** entity is removed automatically. With the Home Assistant (mobile
+  app) output it stays behind with its last value, because that integration
+  cannot delete entities: delete it from the device page.
+- Each drive gets a **Disk <drive> Free** sensor in gigabytes (`GB`, two
+  decimals), next to the existing usage percentage.
+- The **Wi-Fi network** sensor says `disconnected` when there is no connection
+  or no wireless adapter, instead of an empty value that Home Assistant shows as
+  unknown. The words `unavailable` and `unknown` are never published, because
+  Home Assistant reserves them.
+
 ## Android APK update will not install
 
 An installed app needs an update with the same application ID and signing key.
