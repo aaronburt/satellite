@@ -40,6 +40,8 @@ type Reporter struct {
 	Store     *Store
 	// Device describes this computer to Home Assistant.
 	Device func(config.Config) DeviceInfo
+	// Buttons adds the one-tap command buttons. Nil means the default installer.
+	Buttons *ButtonInstaller
 
 	now    func() time.Time
 	after  func(time.Duration) <-chan time.Time
@@ -276,6 +278,18 @@ func (r *Reporter) registration(cfg config.Config) (reg Registration, fresh bool
 		return saved.Registration, false, nil
 	}
 	return r.register(cfg)
+}
+
+// AddButtons adds one-tap buttons for the switched-on commands to this
+// computer's device in Home Assistant, using the saved URL and token. The token's
+// user must be an administrator. See ButtonInstaller.
+func (r *Reporter) AddButtons(ctx context.Context) ButtonsResult {
+	cfg := r.GetConfig()
+	installer := r.Buttons
+	if installer == nil {
+		installer = &ButtonInstaller{}
+	}
+	return installer.Add(ctx, cfg.HomeAssistant, cfg.TLS, r.Device(cfg), WantedButtons(cfg.Expose, r.Caps))
 }
 
 // CurrentRegistration returns the saved registration for the configured

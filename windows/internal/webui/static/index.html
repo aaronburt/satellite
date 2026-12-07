@@ -1650,11 +1650,16 @@ a{color:var(--accent-text);text-underline-offset:3px}
                     </div>
                   </div>
                 </div>
-                <p class="field-hint">Create the token on your Home Assistant profile page, under Security. It is used once, to register this computer, and never again; after that Satellite only uses the registration's private webhook. Prefer an https URL, because the token travels once. Sensors Home Assistant cannot create this way (media player, screen thumbnails, controls and the device summary) still need MQTT. Mutual TLS settings below apply to every call.</p>
+                <p class="field-hint">Create the token on your Home Assistant profile page, under Security. It is used once, to register this computer, and never again; after that Satellite only uses the registration's private webhook. Prefer an https URL, because the token travels once. Sensors Home Assistant cannot create this way (media player, screen thumbnails and the device summary) still need MQTT. Lock, display sleep and media commands arrive over Home Assistant's websocket once they are switched on (Remote lock, Display State, Allow media commands). Mutual TLS settings below apply to every call.</p>
                 <div class="config-test">
                   <button type="button" id="btn-test-ha" class="btn-secondary">Test Home Assistant connection</button>
                   <p class="field-hint">Checks the address, token and Mobile App integration without registering anything or saving.</p>
                   <p id="ha-test-result" class="settings-result" role="status" aria-live="polite"></p>
+                </div>
+                <div class="config-test">
+                  <button type="button" id="btn-ha-buttons" class="btn-secondary">Add buttons to Home Assistant</button>
+                  <p class="field-hint">Creates one-tap buttons (lock, sleep displays, play/pause, next, volume...) for the commands you have switched on, on this computer's device in Home Assistant. Uses the saved URL and token, and the token's user must be an administrator. Safe to repeat; to remove the buttons, delete the helpers in Home Assistant.</p>
+                  <p id="ha-buttons-result" class="settings-result" role="status" aria-live="polite"></p>
                 </div>
               </div>
 
@@ -3285,6 +3290,23 @@ $('btn-test-ha').onclick = () => testSettingsConnection('btn-test-ha', 'ha-test-
   access_token: $('ha_token').value,
 }, 'Checking Home Assistant…', 'Home Assistant accepted the token and the Mobile App integration is loaded. Nothing was registered or saved.', 'Could not reach Home Assistant.');
 
+$('btn-ha-buttons').onclick = async () => {
+  const button = $('btn-ha-buttons');
+  if (button.disabled) return;
+  button.disabled = true;
+  showMessage('Adding buttons…', false, 'ha-buttons-result');
+  try {
+    const res = await authFetch('/api/home-assistant/buttons', { method: 'POST' });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Server returned ' + res.status);
+    showMessage(result.message, !result.success, 'ha-buttons-result');
+  } catch (err) {
+    showMessage('Could not add the buttons. Details: ' + err.message, true, 'ha-buttons-result');
+  } finally {
+    button.disabled = false;
+  }
+};
+
 $('btn-test-tw').onclick = () => testSettingsConnection('btn-test-tw', 'tw-test-result', '/api/test-telemetry-webhook', {
   url: $('tw_url').value.trim(),
   bearer_token: $('tw_token').value,
@@ -3752,7 +3774,7 @@ function discardChanges() {
   renderThumbnailDisplays(connectedThumbnailDisplays, savedSettings.displays);
   updateThumbnailDisplayMode();
   updateBindWarning();
-  ['mqtt-test-result', 'tw-test-result', 'lw-test-result', 'tls-test-result', 'ha-test-result'].forEach(id => { $(id).textContent = ''; });
+  ['mqtt-test-result', 'tw-test-result', 'lw-test-result', 'tls-test-result', 'ha-test-result', 'ha-buttons-result'].forEach(id => { $(id).textContent = ''; });
   setFormDirty(false);
   showMessage('Changes discarded. Saved settings restored.', false);
   if (activeTab === 'settings' && $('exp-icue-rgb').checked) startICUESDKCheck();

@@ -435,6 +435,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/test-connection", api(s.handleTestConnection))
 	mux.HandleFunc("/api/test-tls", api(s.handleTestTLS))
 	mux.HandleFunc("/api/test-home-assistant", api(s.handleTestHomeAssistant))
+	mux.HandleFunc("/api/home-assistant/buttons", api(s.handleHomeAssistantButtons))
 	mux.HandleFunc("/api/test-webhook", api(s.handleTestWebhook))
 	mux.HandleFunc("/api/test-telemetry-webhook", api(s.handleTestTelemetryWebhook))
 	mux.HandleFunc("/api/update", api(s.handleUpdateStatus))
@@ -1207,6 +1208,31 @@ func (s *Server) handleTestHomeAssistant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+}
+
+// handleHomeAssistantButtons adds the one-tap command buttons to this computer's
+// device in Home Assistant, using the saved settings. It only ever changes Home
+// Assistant, so it needs a POST, like the other actions.
+func (s *Server) handleHomeAssistantButtons(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	ha := s.homeAssistant
+	s.mu.Unlock()
+	if ha == nil {
+		writeError(w, http.StatusServiceUnavailable, "Home Assistant reporting is not available.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	result := ha.AddButtons(ctx)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success": result.OK(), "message": result.Message(), "code": result.Code,
+		"created": result.Created, "already_there": result.AlreadyThere,
+	})
 }
 
 // withSavedMQTTPassword fills a blank password from the saved config, but

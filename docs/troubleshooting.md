@@ -199,6 +199,20 @@ Open the **Home Assistant commands** card on the Diagnostics tab.
   and its switch must be on. A refused command is written to the log. The service is
   `notify.mobile_app_<device name>`, with the name lower-cased and spaces turned into `_`.
 
+## "Add buttons to Home Assistant" does not work
+
+The message under the button says what is wrong:
+
+- **Refused the access token, or its user is not an administrator**: only administrators can
+  create helpers. Create a long-lived token on an administrator's profile and save it.
+- **No device for this computer yet**: the device appears after the first report. Wait a minute.
+- **No `notify.mobile_app_...` service**: the button would not reach this computer. The name is
+  the computer's name lower-cased with spaces and symbols turned into `_`; compare it with the
+  services in Developer tools, Actions.
+- **Switch on a command first**: buttons are only made for commands switched on in Settings.
+- **Home Assistant would not create a button**: the buttons made before the failure are kept;
+  press the button again to finish.
+
 ## Android APK update will not install
 
 An installed app needs an update with the same application ID and signing key.
