@@ -21,7 +21,9 @@ class CallLogViewModelTest {
     val main = MainDispatcherRule()
 
     private val settings = FakeSettingsRepository()
-    private val viewModel = CallLogViewModel(settings)
+
+    // Built on first use: made before the rule installs the test Main dispatcher, it would launch onto the real one.
+    private val viewModel by lazy { CallLogViewModel(settings) }
 
     @After
     fun tearDown() {
