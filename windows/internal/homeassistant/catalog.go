@@ -31,9 +31,9 @@ func Readings(snap telemetry.Snapshot, expose config.ExposeConfig, caps capabili
 		b.sensor(Spec{Key: "network_rx", Name: "Network Download", Unit: "kB/s", DeviceClass: "data_rate", StateClass: "measurement", Icon: "mdi:download-network"}, round(snap.NetworkRxKBs, 1))
 		b.sensor(Spec{Key: "network_tx", Name: "Network Upload", Unit: "kB/s", DeviceClass: "data_rate", StateClass: "measurement", Icon: "mdi:upload-network"}, round(snap.NetworkTxKBs, 1))
 	}
-	if expose.Uptime && caps.Uptime && snap.UptimeSeconds != nil {
-		b.sensor(Spec{Key: "uptime", Name: "Uptime", Unit: "h", DeviceClass: "duration", StateClass: "measurement", Icon: "mdi:clock-outline"},
-			math.Round(float64(*snap.UptimeSeconds)/3600*10)/10)
+	if expose.Uptime && caps.Uptime && snap.LastBoot != "" {
+		// A timestamp that only changes after a reboot, so it does not write a new state on every report.
+		b.text(Spec{Key: "last_boot", Name: "Last boot", DeviceClass: "timestamp", Icon: "mdi:restart"}, snap.LastBoot)
 	}
 	if expose.UserPresence && caps.UserPresence {
 		if snap.UserIdleSeconds != nil {
@@ -95,6 +95,7 @@ func Readings(snap telemetry.Snapshot, expose config.ExposeConfig, caps capabili
 		for _, d := range snap.Drives {
 			key := "drive_" + idPart(d.Mount) + "_pct"
 			b.sensor(Spec{Key: key, Name: fmt.Sprintf("Disk %s Usage", d.Mount), Unit: "%", StateClass: "measurement", Icon: "mdi:harddisk"}, math.Round(d.UsedPercent*10)/10)
+			b.sensor(Spec{Key: "drive_" + idPart(d.Mount) + "_free", Name: fmt.Sprintf("Disk %s Free", d.Mount), Unit: "GB", DeviceClass: "data_size", StateClass: "measurement", Icon: "mdi:harddisk"}, math.Round(d.FreeGB*100)/100)
 		}
 	}
 	if expose.GPU && caps.GPU {

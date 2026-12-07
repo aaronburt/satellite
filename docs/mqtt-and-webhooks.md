@@ -652,7 +652,7 @@ tab shows its health and can test the token and integration without registering 
 | --- | --- | --- |
 | CPU, memory | `cpu`, `memory_percent`, `memory_used` | |
 | Network | `network_rx`, `network_tx` | kB/s |
-| Uptime | `uptime` | hours |
+| Last boot | `last_boot` | timestamp; only changes after a reboot |
 | Presence | `user_idle`, `user_active` | |
 | Session | `session_locked` | `lock` class: ON means unlocked |
 | Devices | `microphone`, `webcam`, `fullscreen`, `display_state`, `audio_output` | |
@@ -661,7 +661,7 @@ tab shows its health and can test the token and integration without registering 
 | Active window | `active_window`, `window_title` | |
 | Reboot | `update_pending` | |
 | Media | `media_status` | state plus title, artist, album and app as attributes |
-| Drives | `drive_<mount>_pct` | one per drive, e.g. `drive_c_pct` |
+| Drives | `drive_<mount>_pct`, `drive_<mount>_free` | one pair per drive, e.g. `drive_c_pct`; free space in GB |
 | GPUs | `gpu_<n>_usage`, `_mem_pct`, `_mem_used`, `_temp`, `_power` | |
 
 Only sensors you have switched on, that the computer supports and that have a value are

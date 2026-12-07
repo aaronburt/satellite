@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"satellite/internal/capabilities"
 	"satellite/internal/config"
@@ -42,13 +43,13 @@ func fullSnapshot() telemetry.Snapshot {
 	return telemetry.Snapshot{
 		CPUPercent: f(12.345), MemoryPercent: f(55.55), MemoryUsedGB: f(8.126), MemoryTotalGB: f(16),
 		NetworkRxKBs: f(100.04), NetworkTxKBs: f(5),
-		UptimeSeconds: u(7200), UserIdleSeconds: u(30), UserActive: b(true), SessionLocked: b(false),
+		UptimeSeconds: u(7200), LastBoot: "2026-12-07T08:00:00Z", UserIdleSeconds: u(30), UserActive: b(true), SessionLocked: b(false),
 		MicrophoneInUse: b(true), FullscreenActive: b(false), SystemTheme: "dark", LocalIP: "192.168.1.5",
 		HasBattery: true, BatteryPercent: i(80), PowerPlugged: b(true),
 		ActiveProcess: "code.exe", ActiveWindowTitle: "main.go", UpdatePending: b(false),
 		Media:       &telemetry.MediaInfo{Status: "Playing", Title: "Song", Artist: "Band", Album: "LP", AppID: "spotify"},
 		WebcamInUse: b(false), AudioOutputName: "Speakers", WifiSSID: "Home", WifiSignalPercent: i(77), DisplayPowered: b(true),
-		Drives: []telemetry.DiskInfo{{Mount: "C:", UsedPercent: 61.26, TotalGB: 500}, {Mount: "/mnt/data", UsedPercent: 5}},
+		Drives: []telemetry.DiskInfo{{Mount: "C:", UsedPercent: 61.26, TotalGB: 500, FreeGB: 193.7}, {Mount: "/mnt/data", UsedPercent: 5, FreeGB: 95.123}},
 		GPUs: []telemetry.GPUInfo{{Index: 0, Name: "RTX 4090", CoreUsagePercent: f(40.04), MemoryPercent: f(20), MemoryUsedMB: f(4096.4),
 			TemperatureC: f(61.5), PowerWatts: f(180.26)}},
 	}
@@ -74,10 +75,10 @@ func keysOf(readings []Reading) []string {
 func TestReadingsCoverEverySensorWhenEverythingIsOn(t *testing.T) {
 	readings := Readings(fullSnapshot(), allExposed(), allCaps())
 	want := []string{
-		"active_window", "audio_output", "battery", "cpu", "display_state", "drive_c_pct", "drive_mnt_data_pct", "fullscreen",
-		"gpu_0_mem_pct", "gpu_0_mem_used", "gpu_0_power", "gpu_0_temp", "gpu_0_usage", "local_ip", "media_status", "memory_percent",
+		"active_window", "audio_output", "battery", "cpu", "display_state", "drive_c_free", "drive_c_pct", "drive_mnt_data_free", "drive_mnt_data_pct", "fullscreen",
+		"gpu_0_mem_pct", "gpu_0_mem_used", "gpu_0_power", "gpu_0_temp", "gpu_0_usage", "last_boot", "local_ip", "media_status", "memory_percent",
 		"memory_used", "microphone", "network_rx", "network_tx", "power_plugged", "session_locked", "system_theme", "update_pending",
-		"uptime", "user_active", "user_idle", "webcam", "wifi_signal", "wifi_ssid", "window_title",
+		"user_active", "user_idle", "webcam", "wifi_signal", "wifi_ssid", "window_title",
 	}
 	if got := keysOf(readings); !reflect.DeepEqual(got, want) {
 		t.Fatalf("entities changed. Unique ids are permanent in Home Assistant, so changing them is a breaking change.\ngot  %v\nwant %v", got, want)
@@ -122,11 +123,11 @@ func TestReadingsAreWellFormedForHomeAssistant(t *testing.T) {
 func TestReadingValues(t *testing.T) {
 	m := byKey(Readings(fullSnapshot(), allExposed(), allCaps()))
 	checks := map[string]any{
-		"cpu": 12.3, "memory_percent": 55.6, "memory_used": 8.13, "network_rx": 100.0, "network_tx": 5.0, "uptime": 2.0,
+		"cpu": 12.3, "memory_percent": 55.6, "memory_used": 8.13, "network_rx": 100.0, "network_tx": 5.0, "last_boot": "2026-12-07T08:00:00Z",
 		"user_idle": uint64(30), "user_active": true, "microphone": true, "fullscreen": false, "system_theme": "dark",
 		"local_ip": "192.168.1.5", "battery": 80, "power_plugged": true, "active_window": "code.exe", "window_title": "main.go",
 		"update_pending": false, "webcam": false, "audio_output": "Speakers", "wifi_ssid": "Home", "wifi_signal": 77, "display_state": true,
-		"drive_c_pct": 61.3, "drive_mnt_data_pct": 5.0, "gpu_0_usage": 40.0, "gpu_0_mem_pct": 20.0, "gpu_0_mem_used": 4096.0,
+		"drive_c_pct": 61.3, "drive_c_free": 193.7, "drive_mnt_data_pct": 5.0, "drive_mnt_data_free": 95.12, "gpu_0_usage": 40.0, "gpu_0_mem_pct": 20.0, "gpu_0_mem_used": 4096.0,
 		"gpu_0_temp": 61.5, "gpu_0_power": 180.3, "media_status": "playing",
 	}
 	for key, want := range checks {
@@ -224,8 +225,32 @@ func TestDriveUniqueIDsAreStableAndClean(t *testing.T) {
 	for mount, want := range map[string]string{"C:": "drive_c_pct", `D:\`: "drive_d_pct", "/": "drive_root_pct", "/mnt/My Data": "drive_mnt_my_data_pct", "/home": "drive_home_pct"} {
 		snap := telemetry.Snapshot{Drives: []telemetry.DiskInfo{{Mount: mount, UsedPercent: 1}}}
 		got := keysOf(Readings(snap, config.ExposeConfig{Storage: true}, allCaps()))
-		if len(got) != 1 || got[0] != want {
-			t.Errorf("mount %q gave %v, want %s", mount, got, want)
+		wantFree := strings.TrimSuffix(want, "_pct") + "_free"
+		if len(got) != 2 || got[0] != wantFree || got[1] != want {
+			t.Errorf("mount %q gave %v, want [%s %s]", mount, got, wantFree, want)
 		}
+	}
+}
+
+func TestLastBootIsATimestampAndFreeSpaceIsInGigabytes(t *testing.T) {
+	m := byKey(Readings(fullSnapshot(), allExposed(), allCaps()))
+	boot := m["last_boot"].Spec
+	if boot.DeviceClass != "timestamp" || boot.Unit != "" || boot.StateClass != "" {
+		t.Errorf("last_boot must be a plain timestamp sensor: %+v", boot)
+	}
+	if _, err := time.Parse(time.RFC3339, m["last_boot"].State.(string)); err != nil {
+		t.Errorf("last_boot state is not RFC 3339: %v", err)
+	}
+	free := m["drive_c_free"].Spec
+	if free.Unit != "GB" || free.DeviceClass != "data_size" || free.StateClass != "measurement" {
+		t.Errorf("free space metadata: %+v", free)
+	}
+	if _, retired := m["uptime"]; retired {
+		t.Error("uptime was replaced by last_boot")
+	}
+	noBoot := fullSnapshot()
+	noBoot.LastBoot = ""
+	if _, ok := byKey(Readings(noBoot, allExposed(), allCaps()))["last_boot"]; ok {
+		t.Error("no boot time yet means no entity update, not an empty state")
 	}
 }
