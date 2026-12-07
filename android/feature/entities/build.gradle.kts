@@ -47,6 +47,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:datastore"))
     implementation(project(":core:discovery"))
+    implementation(project(":core:reporter"))
     implementation(project(":core:telemetry"))
     implementation(project(":core:designsystem"))
 

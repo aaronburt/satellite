@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -16,6 +17,8 @@ import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.EntitySpec
+import uk.co.aaronburt.satellite.model.Transport
+import uk.co.aaronburt.satellite.reporter.ControlButtonsInstaller
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
 
@@ -29,7 +32,8 @@ class EntitiesViewModel @Inject constructor(
     private val telemetry: DeviceStateReader,
     private val audio: AudioControls,
     private val settingsRepository: SettingsRepository,
-    private val dispatchers: DispatchersProvider
+    private val dispatchers: DispatchersProvider,
+    private val controlButtons: ControlButtonsInstaller
 ) : ViewModel() {
 
     private data class Readings(val states: Map<String, String>, val volumePercent: Int?, val microphoneMuted: Boolean?)
@@ -47,11 +51,16 @@ class EntitiesViewModel @Inject constructor(
         }
     }
 
+    /** The buttons card's last state; whether it is shown at all follows the transport and the controls. */
+    private val buttonsCard = MutableStateFlow(ButtonsCard())
+
     val uiState: StateFlow<EntitiesUiState> = combine(
         readings,
         settingsRepository.enabledControls,
         audio.microphoneMuteSupported,
-    ) { snapshot, enabled, microphoneMuteSupported ->
+        settingsRepository.transport,
+        buttonsCard,
+    ) { snapshot, enabled, microphoneMuteSupported, transport, card ->
         EntitiesUiState(
             sensors = EntityCatalog.entities.mapNotNull { it.toRow(snapshot.states) },
             controls = EntityCatalog.controlEntities.map { spec ->
@@ -68,6 +77,7 @@ class EntitiesViewModel @Inject constructor(
                         microphoneMuteSupported != false,
                 )
             },
+            buttons = card.takeIf { transport == Transport.HOME_ASSISTANT && enabled.any { it in BUTTON_CONTROLS } },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -85,6 +95,19 @@ class EntitiesViewModel @Inject constructor(
         }
     }
 
+    /** Creates the Ring / Stop ringing / Locate buttons in Home Assistant, once at a time. */
+    fun onAddButtons() {
+        if (buttonsCard.value.busy) return
+        buttonsCard.value = ButtonsCard(busy = true)
+        viewModelScope.launch {
+            val result = controlButtons.add()
+            buttonsCard.value = ButtonsCard(
+                message = ControlButtonsMessages.message(result),
+                failed = ControlButtonsMessages.failed(result),
+            )
+        }
+    }
+
     private fun EntitySpec.toRow(values: Map<String, String>): EntityRow? {
         val raw = values[key] ?: return null
         return EntityRow(key = key, label = name, value = EntityFormatter.format(key, raw))
@@ -93,5 +116,8 @@ class EntitiesViewModel @Inject constructor(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val REFRESH_MILLIS = 15_000L
+
+        /** The controls that have a button in Home Assistant. */
+        val BUTTON_CONTROLS = setOf(EntityCatalog.CONTROL_FIND_PHONE, EntityCatalog.CONTROL_LOCATE)
     }
 }

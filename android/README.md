@@ -33,7 +33,9 @@ connection supports mutual TLS (a client certificate and a private CA).
 6. Optional: **Find my phone**. Enable *Find my phone* and *Locate phone* in Entities
    to ring the phone and ask where it is from Home Assistant, over MQTT or the Home
    Assistant transport. Locating needs precise and "all the time" location, and
-   Do Not Disturb access lets the alarm override Do Not Disturb. See
+   Do Not Disturb access lets the alarm override Do Not Disturb. On the Home
+   Assistant transport the Entities screen can also add one-tap Ring, Stop ringing and
+   Locate buttons to the phone's device (needs an administrator's token). See
    [Find my phone](../docs/mqtt-and-webhooks.md#find-my-phone-android).
 7. Optional: forward notifications from apps you pick, under Settings >
    Notification forwarding. It needs Notification access, which the Permissions tab

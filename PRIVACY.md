@@ -112,6 +112,9 @@ and sends it to your Home Assistant (over MQTT, where it is retained on your
 broker until you turn the control off, or through the Home Assistant API). It
 never reads or sends location on its own schedule, and the position is not stored
 on the phone.
+On the Home Assistant transport, the optional "Add buttons to Home Assistant" action, only when you
+tap it, uses your access token to create up to three button helpers in your Home Assistant
+(Ring, Stop ringing, Locate); it sends nothing anywhere else.
 
 The desktop web interface is served by the app and listens on your own computer
 by default. The separate JSON endpoint is off by default. Changing the listening

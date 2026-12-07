@@ -23,6 +23,8 @@ import uk.co.aaronburt.satellite.findphone.FindPhone
 import uk.co.aaronburt.satellite.findphone.LocationFinder
 import uk.co.aaronburt.satellite.mqtt.HiveMqttClient
 import uk.co.aaronburt.satellite.mqtt.MqttClient
+import uk.co.aaronburt.satellite.reporter.ControlButtonsInstaller
+import uk.co.aaronburt.satellite.reporter.HomeAssistantControlButtons
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -57,4 +59,8 @@ object AppModule {
     @Provides
     @Singleton
     fun provideFindPhone(impl: DefaultFindPhone): FindPhone = impl
+
+    @Provides
+    @Singleton
+    fun provideControlButtonsInstaller(impl: HomeAssistantControlButtons): ControlButtonsInstaller = impl
 }
