@@ -20,6 +20,8 @@ enum class NotificationAction(val wire: String) {
  * posted event, the removal time for a removed one.
  * @property ongoing the notification cannot be dismissed (media players, running services, ...).
  * @property groupSummary the notification only summarises a group of others.
+ * @property message what a chat notification adds (who wrote it, which conversation, whether it can be
+ * replied to); `null` for a notification that is not a chat message.
  */
 data class NotificationEvent(
     val action: NotificationAction,
@@ -31,8 +33,25 @@ data class NotificationEvent(
     val postedAtMillis: Long,
     val timestampMillis: Long = postedAtMillis,
     val ongoing: Boolean = false,
-    val groupSummary: Boolean = false
+    val groupSummary: Boolean = false,
+    val message: MessageDetails? = null
 ) {
     /** Notification content is private: keep it out of logs and crash reports. */
     override fun toString(): String = "NotificationEvent(action=$action, package=$packageName, key=$key)"
 }
+
+/**
+ * The messaging side of a notification from a chat app (SMS, RCS, WhatsApp, Signal, ...). The text of the
+ * newest message is the event's own [NotificationEvent.text]; this says who it is from.
+ *
+ * Apps tell Android who wrote a message and which conversation it belongs to by posting the notification
+ * as a "messaging" one. That is all Satellite sees: it cannot read an app's message history, only the
+ * messages in the notifications the app currently shows.
+ *
+ * @property sender who wrote the newest message (the contact's name as the app shows it); falls back
+ * to the notification's title
+ * @property conversation the name of the conversation: the group's name, or the sender in a one-to-one chat
+ * @property group the conversation has more than two people
+ * @property canReply the notification has a reply action, so a reply could be sent through it
+ */
+data class MessageDetails(val sender: String, val conversation: String, val group: Boolean, val canReply: Boolean)

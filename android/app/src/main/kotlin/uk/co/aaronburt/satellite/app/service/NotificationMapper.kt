@@ -1,6 +1,8 @@
 package uk.co.aaronburt.satellite.app.service
 
 import android.app.Notification
+import androidx.core.app.NotificationCompat
+import uk.co.aaronburt.satellite.model.MessageDetails
 import uk.co.aaronburt.satellite.model.NotificationAction
 import uk.co.aaronburt.satellite.model.NotificationEvent
 
@@ -28,15 +30,16 @@ internal object NotificationMapper {
     fun posted(source: Source): NotificationEvent {
         val notification = source.notification
         val extras = notification.extras
+        val title = firstNotBlank(
+            extras?.getCharSequence(Notification.EXTRA_TITLE),
+            extras?.getCharSequence(Notification.EXTRA_TITLE_BIG),
+        ).take(MAX_TITLE_LENGTH)
         return NotificationEvent(
             action = NotificationAction.POSTED,
             key = source.key,
             packageName = source.packageName,
             appName = source.appName,
-            title = firstNotBlank(
-                extras?.getCharSequence(Notification.EXTRA_TITLE),
-                extras?.getCharSequence(Notification.EXTRA_TITLE_BIG),
-            ).take(MAX_TITLE_LENGTH),
+            title = title,
             text = firstNotBlank(
                 extras?.getCharSequence(Notification.EXTRA_BIG_TEXT),
                 extras?.getCharSequence(Notification.EXTRA_TEXT),
@@ -45,6 +48,33 @@ internal object NotificationMapper {
             postedAtMillis = source.postTimeMillis,
             ongoing = notification.isOngoing(),
             groupSummary = notification.isGroupSummary(),
+            message = messageDetails(notification, title),
+        )
+    }
+
+    /**
+     * What makes a notification a chat message. Apps that post one as a "messaging" notification (which is how
+     * Google Messages does it for SMS and RCS, and WhatsApp, Signal and Telegram do it too) tell Android who
+     * wrote each message and which conversation it is in; that is read from the newest message. An app that only
+     * marks its notification as a message (`CATEGORY_MESSAGE`) has told us nothing more than its title.
+     */
+    private fun messageDetails(notification: Notification, title: String): MessageDetails? {
+        val canReply = ReplyAction.find(notification) != null
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+        if (style == null) {
+            return if (notification.category == Notification.CATEGORY_MESSAGE) {
+                MessageDetails(sender = title, conversation = title, group = false, canReply = canReply)
+            } else {
+                null
+            }
+        }
+        val sender = style.messages.lastOrNull()?.person?.name?.toString()?.trim().orEmpty().ifBlank { title }
+        val conversation = style.conversationTitle?.toString()?.trim().orEmpty().ifBlank { sender }
+        return MessageDetails(
+            sender = sender.take(MAX_TITLE_LENGTH),
+            conversation = conversation.take(MAX_TITLE_LENGTH),
+            group = style.isGroupConversation,
+            canReply = canReply,
         )
     }
 

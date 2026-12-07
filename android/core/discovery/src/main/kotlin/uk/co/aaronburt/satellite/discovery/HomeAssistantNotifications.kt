@@ -91,6 +91,7 @@ object HomeAssistantNotifications {
                     if (event.action == NotificationAction.POSTED) {
                         put("title", event.title)
                         put("text", event.text)
+                        NotificationPayloadBuilder.putMessage(this, event)
                     }
                 },
             )

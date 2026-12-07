@@ -861,6 +861,30 @@ Every notification carries these fields:
 | `key` | Android's key for the notification; the same on post and removal |
 | `posted_at` | when it was posted, Unix milliseconds |
 | `title`, `text` | only on `posted` |
+| `sender`, `conversation`, `group`, `can_reply` | only on a `posted` **chat message**, see below |
+
+### Text messages, RCS and chat apps
+
+Apps cannot read each other's messages, and Google Messages' RCS store is not open to
+third-party apps, so the way to get SMS, RCS and chat messages into Home Assistant is the
+notification they show. **Pick the messaging app** (Google Messages, WhatsApp, Signal, ...) in
+the list above; there is no separate permission for it.
+
+Chat apps post message notifications in a form that says who wrote the newest message and
+which conversation it is in. When a picked app does, the event gains:
+
+| Field | Value |
+| --- | --- |
+| `sender` | who wrote the newest message, as the app shows them (falls back to the title) |
+| `conversation` | the group's name, or the sender in a one-to-one chat |
+| `group` | the conversation has more than two people |
+| `can_reply` | the notification has a reply button, so a reply can be sent through it |
+
+`text` is the newest message. An app that only labels its notification as a message gets
+`sender` and `conversation` from its title, with `group` false. These fields are in the event only,
+never in the per-app sensor, whose attributes Home Assistant keeps in its database. Only the
+messages in notifications that are showing can be seen: there is no history, and a message that
+was read on the phone before forwarding started is not replayed.
 
 **MQTT** publishes those fields plus `timestamp` (when it happened: the post time, or the
 removal time) to `satellite/<device_id>/event/notification`, QoS 1, not retained, so a
