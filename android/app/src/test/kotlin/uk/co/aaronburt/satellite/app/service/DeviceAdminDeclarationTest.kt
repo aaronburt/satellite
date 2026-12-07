@@ -2,7 +2,7 @@ package uk.co.aaronburt.satellite.app.service
 
 import android.app.Application
 import android.app.admin.DeviceAdminInfo
-import android.app.admin.DevicePolicyManager
+import android.app.admin.DeviceAdminReceiver
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,7 +31,7 @@ class DeviceAdminDeclarationTest {
 
     private fun adminInfo(): DeviceAdminInfo {
         val resolved = context.packageManager.queryBroadcastReceivers(
-            Intent(DevicePolicyManager.ACTION_DEVICE_ADMIN_ENABLED).setPackage(context.packageName),
+            Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED).setPackage(context.packageName),
             PackageManager.GET_META_DATA,
         ).single { it.activityInfo.name == SatelliteDeviceAdminReceiver::class.java.name }
         return DeviceAdminInfo(context, resolved)
