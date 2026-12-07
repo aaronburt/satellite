@@ -114,6 +114,7 @@ class HomeAssistantControlButtonsTest {
         val repository = FakeSettingsRepository(homeAssistant = settings, tls = mtls, enabledControls = controls)
         val connector = object : PushConnector {
             val inner = FakePushConnector()
+            override val lastRefusal get() = inner.lastRefusal
             override fun connect(url: String, tls: TlsSettings): PushConnection? =
                 inner.connect(url, tls)?.also { connection ->
                     frames.forEach { (connection as FakePushConnection).say(it) }
@@ -291,6 +292,26 @@ class HomeAssistantControlButtonsTest {
         val detail = unreachable(add(scenario))
 
         assertTrue(detail, detail.startsWith("couldn't open a connection to wss://localhost:"))
+    }
+
+    @Test
+    fun `a client certificate that cannot be read is reported as that, not as unreachable`() {
+        val scenario = scenario(serve(FakeConfigFlow()), script())
+        scenario.connector.available = false
+        scenario.connector.lastRefusal = ConnectRefusal.CERTIFICATE
+
+        assertEquals(ControlButtonsResult.CertificateUnavailable, add(scenario))
+    }
+
+    @Test
+    fun `the connection is made off the calling thread, since the system key store refuses the main thread`() {
+        val scenario = scenario(serve(FakeConfigFlow()), script())
+
+        add(scenario)
+
+        val caller = Thread.currentThread()
+        assertTrue(scenario.connector.threads.isNotEmpty())
+        assertTrue(scenario.connector.threads.none { it === caller })
     }
 
     @Test

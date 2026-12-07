@@ -23,12 +23,22 @@ import uk.co.aaronburt.satellite.tls.TlsImportException
  */
 internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKeys.Unavailable) : PushConnector {
 
+    @Volatile
+    override var lastRefusal: ConnectRefusal? = null
+        private set
+
+    private fun refuse(reason: ConnectRefusal): PushConnection? {
+        lastRefusal = reason
+        return null
+    }
+
     @Suppress("ReturnCount", "SwallowedException")
     override fun connect(url: String, tls: TlsSettings): PushConnection? {
+        lastRefusal = null
         val request = try {
             Request.Builder().url(url).build()
         } catch (e: IllegalArgumentException) {
-            return null // malformed address
+            return refuse(ConnectRefusal.ADDRESS) // malformed address
         }
         val client = try {
             OkHttpClient.Builder()
@@ -39,11 +49,11 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
                 }
                 .build()
         } catch (e: TlsImportException) {
-            return null // the stored certificate no longer opens
+            return refuse(ConnectRefusal.CERTIFICATE) // the stored certificate no longer opens
         } catch (e: GeneralSecurityException) {
-            return null
+            return refuse(ConnectRefusal.CERTIFICATE)
         } catch (e: IOException) {
-            return null
+            return refuse(ConnectRefusal.CERTIFICATE)
         }
 
         val incoming = Channel<String>(Channel.UNLIMITED)

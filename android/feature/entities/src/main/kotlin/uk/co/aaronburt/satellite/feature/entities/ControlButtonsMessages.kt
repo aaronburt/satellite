@@ -14,6 +14,8 @@ internal object ControlButtonsMessages {
         ControlButtonsResult.NotConfigured -> "Enter the Home Assistant address and token in Settings first."
         is ControlButtonsResult.Unreachable -> "Couldn't reach Home Assistant" + detail(result.detail) +
             ". Check the connection and try again."
+        ControlButtonsResult.CertificateUnavailable ->
+            "The client certificate couldn't be used. If it comes from the device, choose it again in Settings."
         is ControlButtonsResult.Refused -> "Home Assistant refused a request" + detail(result.detail) + "."
         ControlButtonsResult.NotAllowed ->
             "Home Assistant refused. Creating buttons needs a token from an administrator account."

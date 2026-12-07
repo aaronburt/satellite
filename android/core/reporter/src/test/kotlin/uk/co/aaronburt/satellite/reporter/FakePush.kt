@@ -63,12 +63,18 @@ internal class FakePushConnector : PushConnector {
     /** When false, [connect] returns `null` as it does for an unusable address or certificate. */
     var available = true
 
+    override var lastRefusal: ConnectRefusal? = null
+
+    /** The threads [connect] was called on. */
+    val threads = CopyOnWriteArrayList<Thread>()
+
     val connections = CopyOnWriteArrayList<FakePushConnection>()
     val urls = CopyOnWriteArrayList<String>()
     val tlsSettings = CopyOnWriteArrayList<TlsSettings>()
 
     override fun connect(url: String, tls: TlsSettings): PushConnection? {
         urls += url
+        threads += Thread.currentThread()
         tlsSettings += tls
         if (!available) return null
         return FakePushConnection().also { connections += it }

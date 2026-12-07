@@ -36,6 +36,7 @@ class ControlButtonsMessagesTest {
             ControlButtonsResult.Unreachable(),
             ControlButtonsResult.Refused("get_services: not_found"),
             ControlButtonsResult.NotAllowed,
+            ControlButtonsResult.CertificateUnavailable,
             ControlButtonsResult.DeviceNotFound,
             ControlButtonsResult.NotifyUnavailable("notify.mobile_app_pixel_8"),
             ControlButtonsResult.Failed(0),
@@ -45,6 +46,7 @@ class ControlButtonsMessagesTest {
     @Test
     fun `each problem says what to do about it`() {
         assertTrue(message(ControlButtonsResult.NotAllowed).contains("administrator"))
+        assertTrue(message(ControlButtonsResult.CertificateUnavailable).contains("Settings"))
         assertTrue(message(ControlButtonsResult.DeviceNotFound).contains("first report"))
         assertTrue(message(ControlButtonsResult.NotConfigured).contains("Settings"))
         assertTrue(message(ControlButtonsResult.NoControlsEnabled).contains("Find my phone"))

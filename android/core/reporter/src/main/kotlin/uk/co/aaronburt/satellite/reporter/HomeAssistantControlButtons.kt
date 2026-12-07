@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
@@ -28,6 +29,9 @@ sealed interface ControlButtonsResult {
 
     /** Home Assistant answered a question with an error other than "not an administrator". */
     data class Refused(val detail: String) : ControlButtonsResult
+
+    /** The client certificate (from the device's store or a file) could not be used, so no connection was made. */
+    data object CertificateUnavailable : ControlButtonsResult
 
     /** The token was refused, or belongs to a user who may not create helpers (only administrators may). */
     data object NotAllowed : ControlButtonsResult
@@ -64,7 +68,7 @@ interface ControlButtonsInstaller {
 @Singleton
 class HomeAssistantControlButtons @Inject constructor(
     private val settingsRepository: SettingsRepository,
-    dispatchers: DispatchersProvider,
+    private val dispatchers: DispatchersProvider,
     systemKeys: SystemKeys
 ) : ControlButtonsInstaller {
 
@@ -73,7 +77,13 @@ class HomeAssistantControlButtons @Inject constructor(
 
     internal var poster = JsonPoster(dispatchers, systemKeys)
 
-    override suspend fun add(): ControlButtonsResult {
+    /**
+     * Runs off the main thread: opening a connection reads the client certificate, and the system key
+     * store refuses that on the main thread.
+     */
+    override suspend fun add(): ControlButtonsResult = withContext(dispatchers.io) { addNow() }
+
+    private suspend fun addNow(): ControlButtonsResult {
         val settings = settingsRepository.homeAssistantSettings.first()
             ?.takeIf { it.url.isNotBlank() && it.accessToken.isNotBlank() }
         val buttons = HomeAssistantButtons.wanted(settingsRepository.enabledControls.first())
@@ -151,10 +161,8 @@ class HomeAssistantControlButtons @Inject constructor(
         conversation: suspend (PushConnection) -> T
     ): T {
         val address = HomeAssistantPush.websocketUrl(settings.url)
-        val connection = connector.connect(address, tls)
-            ?: throw ControlButtonsStop(
-                ControlButtonsResult.Unreachable("couldn't open a connection to $address (bad address or certificate)"),
-            )
+        val connection =
+            connector.connect(address, tls) ?: throw ControlButtonsStop(HomeAssistantSocket.refused(connector, address))
         try {
             return withTimeoutOrNull(SOCKET_TIMEOUT_MILLIS) {
                 HomeAssistantSocket.authenticate(connection, settings.accessToken)

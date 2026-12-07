@@ -50,5 +50,11 @@ internal object HomeAssistantSocket {
         ),
     )
 
+    /** Why [connector] could not open a connection to [address]. */
+    fun refused(connector: PushConnector, address: String) = when (connector.lastRefusal) {
+        ConnectRefusal.CERTIFICATE -> ControlButtonsResult.CertificateUnavailable
+        else -> ControlButtonsResult.Unreachable("couldn't open a connection to $address (is the address valid?)")
+    }
+
     private const val CODE_UNAUTHORIZED = "unauthorized"
 }
