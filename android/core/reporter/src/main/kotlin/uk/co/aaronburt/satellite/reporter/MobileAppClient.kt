@@ -10,9 +10,11 @@ import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.LocateFailure
 import uk.co.aaronburt.satellite.model.LocationFix
+import uk.co.aaronburt.satellite.model.LockResult
 import uk.co.aaronburt.satellite.model.NotificationAction
 import uk.co.aaronburt.satellite.model.NotificationEvent
 import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.model.UnlockFailure
 
 /**
  * Talks to Home Assistant's mobile app integration: registers this phone as a device, creates
@@ -183,6 +185,22 @@ internal class MobileAppClient(private val poster: JsonPoster) {
         tls: TlsSettings
     ): SyncResult =
         syncResult(hook(registration, HomeAssistantMobileApp.locateFailedEventBody(device, reason.wire), tls))
+
+    /** Tells Home Assistant a lock request could not lock the phone, and why. */
+    suspend fun sendLockFailure(
+        registration: HomeAssistantRegistration,
+        device: DeviceInfo,
+        reason: LockResult,
+        tls: TlsSettings
+    ): SyncResult = syncResult(hook(registration, HomeAssistantMobileApp.lockFailedEventBody(device, reason.wire), tls))
+
+    /** Fires the event for a wrong unlock attempt. */
+    suspend fun sendUnlockFailure(
+        registration: HomeAssistantRegistration,
+        device: DeviceInfo,
+        failure: UnlockFailure,
+        tls: TlsSettings
+    ): SyncResult = syncResult(hook(registration, HomeAssistantMobileApp.unlockFailedEventBody(device, failure), tls))
 
     private fun syncResult(result: PostResult): SyncResult = when {
         result.code == HTTP_NOT_FOUND || result.code == HTTP_GONE -> SyncResult.RegistrationGone

@@ -33,6 +33,7 @@ import uk.co.aaronburt.satellite.reporter.SatelliteReporter
 import uk.co.aaronburt.satellite.reporter.WebhookReporter
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeDeviceAdmin
 import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
@@ -67,7 +68,7 @@ class StatusViewModelTest {
                 client,
                 settings,
                 telemetry,
-                CommandRouter(settings, audio, FakeFindPhone()),
+                CommandRouter(settings, audio, FakeFindPhone(), FakeDeviceAdmin()),
                 audio,
                 status,
                 context,
@@ -86,7 +87,7 @@ class StatusViewModelTest {
                 telemetry,
                 status,
                 TestDispatchers(main.dispatcher),
-                CommandRouter(settings, audio, FakeFindPhone()),
+                CommandRouter(settings, audio, FakeFindPhone(), FakeDeviceAdmin()),
                 context,
                 backgroundScope,
             ),

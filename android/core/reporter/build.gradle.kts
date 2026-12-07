@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":core:discovery"))
     implementation(project(":core:telemetry"))
     implementation(project(":core:findphone"))
+    implementation(project(":core:deviceadmin"))
     implementation(project(":core:update"))
 
     implementation(libs.androidx.core.ktx)

@@ -21,6 +21,7 @@ import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.LocateResult
+import uk.co.aaronburt.satellite.model.LockResult
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
 import uk.co.aaronburt.satellite.tls.SystemKeys
@@ -154,8 +155,15 @@ class HomeAssistantReporter @Inject constructor(
 
     /** Runs a command from Home Assistant. A search can take a while, so it must not hold up the next command. */
     private suspend fun onPush(command: SatelliteCommand, settings: HomeAssistantSettings) {
-        if (commandRouter.execute(command) && command == SatelliteCommand.Locate) {
-            appScope.launch { locateAndReport(settings) }
+        if (!commandRouter.execute(command)) return
+        when (command) {
+            SatelliteCommand.Locate -> appScope.launch { locateAndReport(settings) }
+            SatelliteCommand.LockNow -> {
+                // Locking is quick and happens now; only a failure needs telling, since nothing else would.
+                val result = commandRouter.lockNow()
+                if (result != LockResult.LOCKED) appScope.launch { session.deliver(settings, result) }
+            }
+            else -> Unit
         }
     }
 
@@ -225,6 +233,10 @@ class HomeAssistantReporter @Inject constructor(
         const val MILLIS_PER_SECOND = 1000L
 
         /** The controls Home Assistant can only exercise through the push channel. */
-        val PUSH_CONTROLS = setOf(EntityCatalog.CONTROL_FIND_PHONE, EntityCatalog.CONTROL_LOCATE)
+        val PUSH_CONTROLS = setOf(
+            EntityCatalog.CONTROL_FIND_PHONE,
+            EntityCatalog.CONTROL_LOCATE,
+            EntityCatalog.CONTROL_LOCK_PHONE,
+        )
     }
 }

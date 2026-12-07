@@ -31,6 +31,7 @@ dependencies {
     api(project(":core:mqtt"))
     api(project(":core:tls"))
     api(project(":core:findphone"))
+    api(project(":core:deviceadmin"))
 
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.coroutines.test)

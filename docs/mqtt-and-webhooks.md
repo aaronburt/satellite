@@ -152,6 +152,7 @@ ID. The prefix is fixed in the current Android implementation.
 | Device discovery | `homeassistant/device/satellite_<device_id>/config` | 1 | Retained; 7 days |
 | Home Assistant birth | `homeassistant/status` | 0 subscription | `online` triggers discovery and state refresh |
 | Forwarded notification | `<base>/event/notification` | 1 | Not retained; 5 minute expiry |
+| Wrong unlock attempt | `<base>/event/unlock_failed` | 1 | Not retained; 5 minute expiry |
 
 Sensor states are strings such as `87`, `ON`, or `wifi`. Read-only entities are
 included by the catalog; controllable entities are added only after opt-in.
@@ -163,6 +164,7 @@ included by the catalog; controllable entities are added only after opt-in.
 | `refresh` | `PRESS` (case-insensitive) | `refresh_discovery` |
 | `ring` | `ON` or `OFF` (case-insensitive) | `find_phone` |
 | `locate` | `PRESS` (case-insensitive) | `locate_phone` |
+| `lock` | `PRESS` (case-insensitive) | `lock_phone` |
 
 After accepting a command, the app republishes observed state. Acceptance does
 not guarantee Android applied the change; OEM restrictions can refuse it.
@@ -449,6 +451,84 @@ Google push fallback, so a phone whose app was killed or has no connection canno
 be reached), the ring state is not reported back to Home Assistant (there is no
 switch to read), and the **webhook transport** has no way to receive commands, so
 neither control does anything there.
+
+## Device admin: anti-theft (Android)
+
+An opt-in **switch on the Permissions tab**, off by default. Switching it on opens
+Android's own *Activate device admin* screen, where you confirm; switching it off
+(here, or in Settings, Security, Device admin apps) removes it at once. The app asks
+for exactly two of the policies Android offers (`force-lock` and `watch-login`) and
+nothing else: it cannot wipe the phone, reset or change the PIN, or read what is
+typed, and it is not a device owner.
+
+While it is on:
+
+- **Uninstall protection.** Android refuses to uninstall Satellite until device
+  admin has been switched off, so a thief cannot simply remove it. (A factory reset still removes everything; that is not
+  something an app can prevent.)
+- **Lock phone.** The `lock_phone` control (opt-in on the Entities screen, like
+  the Find my phone ones) locks the screen from Home Assistant. The phone then needs
+  its PIN, pattern, password or biometrics.
+- **Wrong unlock attempts are reported.** Each wrong PIN, pattern or password on
+  the lock screen is sent to Home Assistant, with how many wrong tries there have
+  been since the last good unlock and when. Reporting needs *reporting* to be on;
+  there is nothing to switch separately.
+
+If the user switches device admin off in Settings, Lock phone stops working and no
+unlock attempts are reported; Home Assistant is told when a lock was asked for but
+could not happen.
+
+### Lock phone over MQTT
+
+| Entity | Platform | Topic |
+| --- | --- | --- |
+| Lock phone | `button` | command `<base>/cmd/lock` (`PRESS`) |
+| Lock result | `sensor` (`enum`) | `<base>/state/lock_result`, retained: `locked` or `not_admin` (device admin is off) |
+
+The result sensor exists only while *Lock phone* is on and is cleared when it is
+turned off.
+
+### Lock phone over the Home Assistant transport
+
+Through the same local push channel as Find my phone (the channel is opened while
+*Lock phone* is on too). The notification `message` **`lock_phone`** locks the phone:
+
+```yaml
+action: notify.mobile_app_pixel_8
+data:
+  message: lock_phone
+```
+
+If the phone could not be locked, the app fires a **`satellite_lock_failed`** event
+with `data.reason` set to `not_admin`. The webhook transport cannot receive
+commands, so Lock phone does nothing there; unlock reports still work.
+
+### Unlock attempt reports
+
+Sent to whichever transport is selected, whenever device admin is on.
+
+| Transport | Delivered as |
+| --- | --- |
+| MQTT | `<base>/event/unlock_failed`, QoS 1, not retained: `{"failed_attempts":3,"timestamp":1792800000000}` |
+| Webhook | the telemetry envelope with `"event": "unlock_failed"` and `"failed_attempts": 3` in place of `state` |
+| Home Assistant | a **`satellite_unlock_failed`** event; `data` has `failed_attempts`, `timestamp`, `device_id`, `device_name` |
+
+`failed_attempts` counts wrong tries since the last successful unlock and
+`timestamp` is when this one happened (Unix milliseconds). Delivery uses the same
+retry rules as notifications (up to 5 tries, nothing older than 5 minutes), because
+a late alarm is not worth raising. Example automation:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: satellite_unlock_failed
+conditions:
+  - "{{ trigger.event.data.failed_attempts >= 3 }}"
+actions:
+  - action: notify.mobile_app_my_other_phone
+    data:
+      message: "Someone is trying to unlock {{ trigger.event.data.device_name }}"
+```
 
 ## Mutual TLS (Android)
 

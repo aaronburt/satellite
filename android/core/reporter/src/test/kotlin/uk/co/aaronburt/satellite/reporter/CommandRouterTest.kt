@@ -13,11 +13,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_FIND_PHONE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCATE
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCK_PHONE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_MIC_MUTE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_REFRESH
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
 import uk.co.aaronburt.satellite.discovery.Topics
+import uk.co.aaronburt.satellite.model.LockResult
 import uk.co.aaronburt.satellite.telemetry.AudioControls
+import uk.co.aaronburt.satellite.testing.FakeDeviceAdmin
 import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
 import uk.co.aaronburt.satellite.testing.RefusingMicrophoneShadow
@@ -30,9 +33,10 @@ class CommandRouterTest {
     private val audio = AudioControls(context)
     private val topics = Topics("abcd1234")
     private val findPhone = FakeFindPhone()
+    private val deviceAdmin = FakeDeviceAdmin()
 
     private fun router(vararg enabled: String) =
-        CommandRouter(FakeSettingsRepository(enabledControls = enabled.toSet()), audio, findPhone)
+        CommandRouter(FakeSettingsRepository(enabledControls = enabled.toSet()), audio, findPhone, deviceAdmin)
 
     private val maxVolume get() = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     private val volume get() = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -185,10 +189,43 @@ class CommandRouterTest {
     }
 
     @Test
+    fun `lock is accepted only when its control is enabled`() = runTest {
+        assertTrue(router(CONTROL_LOCK_PHONE).handle(topics.command("lock"), "PRESS", topics))
+        assertFalse(router().handle(topics.command("lock"), "PRESS", topics))
+        assertFalse(router(CONTROL_LOCATE, CONTROL_FIND_PHONE).handle(topics.command("lock"), "PRESS", topics))
+    }
+
+    @Test
+    fun `enabling lock does not let Home Assistant ring or locate the phone`() = runTest {
+        assertFalse(router(CONTROL_LOCK_PHONE).handle(topics.command("ring"), "ON", topics))
+        assertFalse(router(CONTROL_LOCK_PHONE).handle(topics.command("locate"), "PRESS", topics))
+        assertEquals(0, findPhone.startCount)
+        assertEquals(0, findPhone.locateCount)
+    }
+
+    @Test
+    fun `accepting a lock command does not itself lock the phone`() = runTest {
+        router(CONTROL_LOCK_PHONE).handle(topics.command("lock"), "PRESS", topics)
+
+        assertEquals(0, deviceAdmin.lockCount)
+    }
+
+    @Test
+    fun `locking asks the device admin, and says so when the app is not an admin`() {
+        assertEquals(LockResult.LOCKED, router(CONTROL_LOCK_PHONE).lockNow())
+
+        deviceAdmin.granted = false
+        assertEquals(LockResult.NOT_ADMIN, router(CONTROL_LOCK_PHONE).lockNow())
+        assertEquals(2, deviceAdmin.lockCount)
+    }
+
+    @Test
     fun `commands that arrive by push run the same gated way as those from MQTT`() = runTest {
         assertTrue(router(CONTROL_FIND_PHONE).execute(SatelliteCommand.SetRinging(true)))
         assertFalse(router().execute(SatelliteCommand.SetRinging(true)))
         assertTrue(router(CONTROL_LOCATE).execute(SatelliteCommand.Locate))
         assertFalse(router().execute(SatelliteCommand.Locate))
+        assertTrue(router(CONTROL_LOCK_PHONE).execute(SatelliteCommand.LockNow))
+        assertFalse(router().execute(SatelliteCommand.LockNow))
     }
 }

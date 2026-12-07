@@ -15,6 +15,9 @@ sealed interface SatelliteCommand {
 
     /** Work out where the phone is and report it; the command a Home Assistant button sends. */
     data object Locate : SatelliteCommand
+
+    /** Lock the screen now; the command a Home Assistant button sends. Needs device admin on the phone. */
+    data object LockNow : SatelliteCommand
 }
 
 /**
@@ -43,6 +46,8 @@ object CommandParser {
             "ring" -> onOff(value)?.let { SatelliteCommand.SetRinging(it) }
 
             "locate" -> SatelliteCommand.Locate.takeIf { isPress(value) }
+
+            "lock" -> SatelliteCommand.LockNow.takeIf { isPress(value) }
 
             else -> null
         }

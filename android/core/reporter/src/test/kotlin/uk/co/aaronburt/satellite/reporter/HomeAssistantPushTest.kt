@@ -114,6 +114,7 @@ class HomeAssistantPushTest {
         assertEquals(SatelliteCommand.SetRinging(true), command("ring_phone"))
         assertEquals(SatelliteCommand.SetRinging(false), command("stop_ringing"))
         assertEquals(SatelliteCommand.Locate, command("request_location_update"))
+        assertEquals(SatelliteCommand.LockNow, command("lock_phone"))
     }
 
     @Test
@@ -123,6 +124,8 @@ class HomeAssistantPushTest {
 
     @Test
     fun `an ordinary notification is not a command`() {
-        listOf("", "Dinner is ready", "ring", "command_ring_phone", "TTS").forEach { assertNull(it, command(it)) }
+        listOf("", "Dinner is ready", "ring", "command_ring_phone", "lock", "TTS").forEach {
+            assertNull(it, command(it))
+        }
     }
 }
