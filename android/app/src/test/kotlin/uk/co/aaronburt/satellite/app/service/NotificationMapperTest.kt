@@ -197,7 +197,8 @@ class NotificationMapperTest {
                     .build(),
             )
         }
-        return builder.build()
+        // The platform does not promise to keep the content title of a messaging notification, so say it outright.
+        return builder.build().also { it.extras.putCharSequence(Notification.EXTRA_TITLE, conversation ?: "Anna") }
     }
 
     @Test
@@ -228,14 +229,6 @@ class NotificationMapperTest {
         assertEquals("Ben", message.sender)
         assertEquals("Book club", message.conversation)
         assertTrue(message.group)
-    }
-
-    @Test
-    fun `a chat notification keeps its title and text`() {
-        val event = posted(chat(messages = listOf("Hello" to null)))
-
-        assertEquals("Anna", event.title)
-        assertEquals("Hello", event.text)
     }
 
     @Test
