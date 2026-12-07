@@ -2,6 +2,7 @@ package uk.co.aaronburt.satellite.feature.entities
 
 import android.media.AudioManager
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -24,6 +25,9 @@ import org.robolectric.annotation.Config
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_MIC_MUTE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
+import uk.co.aaronburt.satellite.model.Transport
+import uk.co.aaronburt.satellite.reporter.ControlButtonsInstaller
+import uk.co.aaronburt.satellite.reporter.ControlButtonsResult
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
@@ -31,6 +35,17 @@ import uk.co.aaronburt.satellite.testing.MainDispatcherRule
 import uk.co.aaronburt.satellite.testing.RefusingMicrophoneShadow
 import uk.co.aaronburt.satellite.testing.TestDispatchers
 import uk.co.aaronburt.satellite.testing.setBattery
+
+/** Waits in [add] until the test completes [answer], and counts the calls. */
+private class FakeInstaller : ControlButtonsInstaller {
+    var calls = 0
+    var answer = CompletableDeferred<ControlButtonsResult>()
+
+    override suspend fun add(): ControlButtonsResult {
+        calls++
+        return answer.await()
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 class EntitiesViewModelTest {
@@ -42,6 +57,7 @@ class EntitiesViewModelTest {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val audio = AudioControls(context)
     private val settings = FakeSettingsRepository()
+    private val installer = FakeInstaller()
     private var vm: EntitiesViewModel? = null
 
     @After
@@ -55,6 +71,7 @@ class EntitiesViewModelTest {
             audio,
             settings,
             TestDispatchers(main.dispatcher),
+            installer,
         )
         vm = created
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { created.uiState.collect {} }
@@ -154,5 +171,86 @@ class EntitiesViewModelTest {
 
         assertEquals(emptySet<String>(), settings.controlsState.value)
         assertNull("not probed", audio.microphoneMuteSupported.value)
+    }
+
+    // --- buttons in Home Assistant ---
+
+    @Test
+    fun `the buttons card is hidden unless the Home Assistant transport has a control that uses it`() = runTest {
+        val vm = viewModel()
+
+        settings.transportState.value = Transport.HOME_ASSISTANT
+        settings.controlsState.value = setOf(CONTROL_VOLUME)
+        runCurrent()
+        assertNull("no find my phone or locate control is on", vm.uiState.value.buttons)
+
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_FIND_PHONE)
+        runCurrent()
+        assertEquals(ButtonsCard(), vm.uiState.value.buttons)
+
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_LOCATE)
+        runCurrent()
+        assertEquals(ButtonsCard(), vm.uiState.value.buttons)
+
+        settings.transportState.value = Transport.MQTT
+        runCurrent()
+        assertNull("MQTT has real entities, so it needs no buttons", vm.uiState.value.buttons)
+
+        settings.transportState.value = Transport.WEBHOOK
+        runCurrent()
+        assertNull(vm.uiState.value.buttons)
+    }
+
+    @Test
+    fun `adding the buttons shows progress, then what was added`() = runTest {
+        settings.transportState.value = Transport.HOME_ASSISTANT
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_FIND_PHONE)
+        val vm = viewModel()
+
+        vm.onAddButtons()
+        runCurrent()
+        assertEquals(ButtonsCard(busy = true), vm.uiState.value.buttons)
+
+        installer.answer.complete(ControlButtonsResult.Done(created = 3, alreadyThere = 0))
+        runCurrent()
+        assertEquals(
+            ButtonsCard(message = "Added 3 buttons to the phone's device in Home Assistant."),
+            vm.uiState.value.buttons,
+        )
+    }
+
+    @Test
+    fun `a second tap while the buttons are being added does nothing`() = runTest {
+        settings.transportState.value = Transport.HOME_ASSISTANT
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_FIND_PHONE)
+        val vm = viewModel()
+
+        vm.onAddButtons()
+        vm.onAddButtons()
+        runCurrent()
+
+        assertEquals(1, installer.calls)
+    }
+
+    @Test
+    fun `a problem is shown as one, and the button can be tried again`() = runTest {
+        settings.transportState.value = Transport.HOME_ASSISTANT
+        settings.controlsState.value = setOf(EntityCatalog.CONTROL_LOCATE)
+        installer.answer.complete(ControlButtonsResult.NotAllowed)
+        val vm = viewModel()
+
+        vm.onAddButtons()
+        runCurrent()
+        val card = vm.uiState.value.buttons!!
+        assertTrue(card.failed)
+        assertTrue(card.message!!.contains("administrator"))
+        assertFalse(card.busy)
+
+        installer.answer =
+            CompletableDeferred<ControlButtonsResult>().apply { complete(ControlButtonsResult.Done(0, 1)) }
+        vm.onAddButtons()
+        runCurrent()
+        assertEquals(2, installer.calls)
+        assertFalse(vm.uiState.value.buttons!!.failed)
     }
 }

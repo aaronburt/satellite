@@ -17,4 +17,18 @@ data class ControlRow(
     val available: Boolean = true
 )
 
-data class EntitiesUiState(val sensors: List<EntityRow> = emptyList(), val controls: List<ControlRow> = emptyList())
+/**
+ * The "buttons in Home Assistant" card, shown only on the Home Assistant transport while a control that
+ * has buttons is on.
+ *
+ * @property busy the buttons are being created
+ * @property message how the last attempt ended, or `null` before one
+ * @property failed whether [message] reports a problem
+ */
+data class ButtonsCard(val busy: Boolean = false, val message: String? = null, val failed: Boolean = false)
+
+data class EntitiesUiState(
+    val sensors: List<EntityRow> = emptyList(),
+    val controls: List<ControlRow> = emptyList(),
+    val buttons: ButtonsCard? = null
+)

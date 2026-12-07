@@ -11,5 +11,6 @@ fun EntitiesRoute(viewModel: EntitiesViewModel = hiltViewModel()) {
     EntitiesScreen(
         state = state,
         onControlToggled = viewModel::onControlToggled,
+        onAddButtons = viewModel::onAddButtons,
     )
 }

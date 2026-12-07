@@ -446,6 +446,37 @@ data:
    app fires a `satellite_locate_failed` event with `data.reason` (the same values
    as `locate_result`), which an automation can notify on.
 
+#### Ring, Stop and Locate buttons
+
+The mobile app integration can only create sensors, so Home Assistant cannot show real
+buttons for the phone by itself. Satellite can add them for you: on the Entities screen,
+with the Home Assistant transport selected and *Find my phone* or *Locate phone* on, a
+**Buttons in Home Assistant** card has an **Add buttons to Home Assistant** button.
+It creates up to three **template button helpers** (Settings, Devices & services,
+Helpers) attached to the phone's device:
+
+| Helper (`<device name> …`) | Needs | Presses |
+| --- | --- | --- |
+| `Ring` | *Find my phone* on | `notify.mobile_app_<phone>` with `ring_phone` |
+| `Stop ringing` | *Find my phone* on | the same service with `stop_ringing` |
+| `Locate` | *Locate phone* on | the same service with `request_location_update` |
+
+They show on the device page next to its sensors and can go on any dashboard
+(`button.pixel_8_ring`, and so on). How it works:
+
+- The app asks Home Assistant's websocket API for the phone's device, the list of services
+  (the phone's `notify.mobile_app_<phone>` must exist) and the helpers that exist, then
+  creates each missing one through the helper config flow
+  (`/api/config/config_entries/flow`). It uses the long-lived token, so **the token's user must
+  be an administrator**; without that Home Assistant refuses and the card says so.
+- It only runs when you tap the button, and it is safe to tap again: a helper whose name
+  exists is left alone. Only the buttons for the controls that are on are made.
+- The helpers belong to Home Assistant from then on. To remove them, delete them there (or turn
+  the control off: the phone then ignores the presses). Renaming the phone makes the next run
+  create new ones for the new name, so delete the old ones.
+- There is no state to show: a button press is a one-way notification, so (as above) the ring
+  state is not reported back.
+
 Limits of this path: the phone must be online with the app's service running (no
 Google push fallback, so a phone whose app was killed or has no connection cannot
 be reached), the ring state is not reported back to Home Assistant (there is no

@@ -112,6 +112,9 @@ and sends it to your Home Assistant (over MQTT, where it is retained on your
 broker until you turn the control off, or through the Home Assistant API). It
 never reads or sends location on its own schedule, and the position is not stored
 on the phone.
+On the Home Assistant transport, the optional "Add buttons to Home Assistant" action, only when you
+tap it, uses your access token to create up to three button helpers in your Home Assistant
+(Ring, Stop ringing, Locate); it sends nothing anywhere else.
 On Android there is an optional anti-theft switch, "Device admin", off by default
 and confirmed on Android's own screen. While it is on, Android will not let the app
 be uninstalled until you switch it off, the app can lock the screen when Home

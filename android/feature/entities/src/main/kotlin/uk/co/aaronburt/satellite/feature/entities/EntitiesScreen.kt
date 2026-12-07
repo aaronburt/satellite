@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +24,12 @@ import androidx.compose.ui.unit.dp
 import uk.co.aaronburt.satellite.designsystem.theme.SatelliteTheme
 
 @Composable
-fun EntitiesScreen(state: EntitiesUiState, onControlToggled: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun EntitiesScreen(
+    state: EntitiesUiState,
+    onControlToggled: (String, Boolean) -> Unit,
+    onAddButtons: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -58,6 +64,48 @@ fun EntitiesScreen(state: EntitiesUiState, onControlToggled: (String, Boolean) -
                     }
                     ControlItem(control, onControlToggled)
                 }
+            }
+        }
+
+        state.buttons?.let { HomeAssistantButtonsCard(it, onAddButtons) }
+    }
+}
+
+/**
+ * One-tap Ring / Stop ringing / Locate buttons for the phone's device in Home Assistant. Home Assistant's
+ * mobile app integration cannot create buttons itself, so the app creates them as helpers on request.
+ */
+@Composable
+private fun HomeAssistantButtonsCard(card: ButtonsCard, onAddButtons: () -> Unit) {
+    SectionLabel("Buttons in Home Assistant")
+    ElevatedCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Home Assistant can't show real buttons for this phone on its own. Add one-tap Ring, " +
+                    "Stop ringing and Locate buttons to the phone's device. They are template helpers, made with " +
+                    "your token, so it must belong to an administrator. Delete them in Home Assistant to remove them.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onAddButtons,
+                enabled = !card.busy,
+                modifier = Modifier.testTag("add_buttons"),
+            ) {
+                Text(if (card.busy) "Adding\u2026" else "Add buttons to Home Assistant")
+            }
+            card.message?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (card.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("add_buttons_message"),
+                )
             }
         }
     }
@@ -150,8 +198,10 @@ private fun EntitiesScreenPreview() {
                     ControlRow("volume_media", "Media volume", "70%", enabled = false),
                     ControlRow("mic_muted", "Microphone muted", "Live", enabled = false, available = false),
                 ),
+                buttons = ButtonsCard(message = "Added 3 buttons to the phone's device in Home Assistant."),
             ),
             onControlToggled = { _, _ -> },
+            onAddButtons = {},
         )
     }
 }
