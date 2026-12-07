@@ -803,12 +803,22 @@ update checks against GitHub are not affected.
 | --- | --- |
 | `tls.pkcs12_file`, `tls.pkcs12_password` | A PKCS#12 bundle (`.p12` / `.pfx`) holding the certificate, its private key and any intermediates |
 | `tls.client_cert_file`, `tls.client_key_file` | Alternatively, a PEM certificate (with its chain) and an **unencrypted** PEM private key |
+| `tls.store_thumbprint` | **Windows only.** The SHA-1 thumbprint of a certificate in your Personal certificate store (Current User), chosen from a list in Settings |
 | `tls.ca_file` | Optional PEM file of extra trusted authorities, for a private CA or a self-signed server |
 
-Choose a bundle **or** a PEM pair, never both; a certificate needs its key. The
+Choose **one** source: a store certificate (Windows), a bundle, or a PEM pair, never two; a certificate needs its key. The
 CA file is trusted in addition to the system roots and never replaces them, and
 hostname verification stays on. Use full paths.
 
+- **Windows certificate store.** On Windows, **Certificate from the Windows certificate store** in
+  the mutual TLS card lists the certificates in your Personal store. The private key stays in
+  Windows (it can be non-exportable, or in a TPM) and the agent only asks Windows to sign, the way
+  a browser does, so no key file is needed. Only certificates that have their private key, may be
+  used for client sign-in and have not expired can be chosen. The thumbprint is saved, so a
+  renewed certificate has to be chosen again. Intermediate certificates that Windows can chain to
+  a trusted root are sent along. The agent never shows a prompt: a key that needs a PIN (a smart
+  card) cannot be used and is reported as such. Keys must be CNG keys (the default for
+  certificates imported or enrolled on current Windows); older CryptoAPI-only keys are not supported.
 - Files are read each time a connection is made, so a renewed certificate is
   picked up on the next reconnect or request without restarting the agent.
 - A setting that cannot be used (missing file, wrong password, key that does not

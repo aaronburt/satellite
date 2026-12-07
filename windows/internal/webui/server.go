@@ -436,6 +436,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/test-tls", api(s.handleTestTLS))
 	mux.HandleFunc("/api/test-home-assistant", api(s.handleTestHomeAssistant))
 	mux.HandleFunc("/api/home-assistant/buttons", api(s.handleHomeAssistantButtons))
+	mux.HandleFunc("/api/tls/store-certificates", api(s.handleStoreCertificates))
 	mux.HandleFunc("/api/test-webhook", api(s.handleTestWebhook))
 	mux.HandleFunc("/api/test-telemetry-webhook", api(s.handleTestTelemetryWebhook))
 	mux.HandleFunc("/api/update", api(s.handleUpdateStatus))
@@ -1183,6 +1184,28 @@ func (s *Server) handleTestTLS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "info": info})
+}
+
+// handleStoreCertificates lists the certificates in the Windows certificate
+// store for the picker in settings. Where there is no such store (Linux) it says
+// so, which hides the picker.
+func (s *Server) handleStoreCertificates(w http.ResponseWriter, r *http.Request) {
+	if !requireGET(w, r) {
+		return
+	}
+	if !tlsconf.StoreSupported() {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"supported": false, "certificates": []tlsconf.StoreCertificate{}})
+		return
+	}
+	certs, err := tlsconf.StoreCertificates()
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"supported": true, "certificates": []tlsconf.StoreCertificate{}, "error": err.Error()})
+		return
+	}
+	if certs == nil {
+		certs = []tlsconf.StoreCertificate{}
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"supported": true, "certificates": certs})
 }
 
 // handleTestHomeAssistant checks the URL, token and Mobile App integration

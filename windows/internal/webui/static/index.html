@@ -1739,6 +1739,18 @@ a{color:var(--accent-text);text-underline-offset:3px}
                   <h3 class="card-title">Secure connection (mutual TLS)</h3>
                 </div>
                 <p class="field-hint">Present a client certificate to servers that require one, such as a broker or reverse proxy in front of Home Assistant. It applies to MQTT over ssl:// or wss://, the telemetry webhook and the log webhook. Enter the full path to each file. Files are read each time a connection is made, so a renewed certificate is picked up without a restart. Save the settings to apply them to the live connections.</p>
+                <div id="tls-store-block" hidden>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="tls_store">Certificate from the Windows certificate store</label>
+                      <select id="tls_store"><option value="">None: use a file below</option></select>
+                    </div>
+                    <div class="field">
+                      <button type="button" id="btn-tls-store-refresh" class="btn-secondary">Refresh list</button>
+                    </div>
+                  </div>
+                  <p class="field-hint">Lists the certificates in your Personal store (Current User). The private key stays in Windows and can be non-exportable. Choosing one replaces the files below. A key that needs a PIN (a smart card) cannot be used, because the agent runs with nobody to answer the prompt. <span id="tls-store-note"></span></p>
+                </div>
                 <div class="field-row">
                   <div class="field">
                     <label for="tls_p12">Client certificate bundle (.p12 or .pfx)</label>
@@ -3090,6 +3102,7 @@ async function loadConfig() {
     $('tls_cert').value = tlsCfg.client_cert_file || '';
     $('tls_key').value = tlsCfg.client_key_file || '';
     $('tls_ca').value = tlsCfg.ca_file || '';
+    loadStoreCertificates(tlsCfg.store_thumbprint || '');
 
     loadThresholds(cfg.sensor_thresholds);
     currentExpose = cfg.expose || {};
@@ -3346,8 +3359,48 @@ $('btn-test-tls').onclick = async () => {
   }
 };
 
+// The Windows certificate store picker. Hidden where there is no such store.
+async function loadStoreCertificates(selected) {
+  const block = $('tls-store-block');
+  const select = $('tls_store');
+  const note = $('tls-store-note');
+  try {
+    const res = await authFetch('/api/tls/store-certificates');
+    const data = await res.json();
+    block.hidden = !data.supported;
+    if (!data.supported) { select.value = ''; return; }
+    const keep = selected === undefined ? select.value : selected;
+    select.replaceChildren(new Option('None: use a file below', ''));
+    let found = false;
+    (data.certificates || []).forEach(c => {
+      const usable = c.has_private_key && c.client_auth && !c.expired;
+      const why = !c.has_private_key ? 'no private key' : !c.client_auth ? 'not for client sign-in' : c.expired ? 'expired' : '';
+      const name = (c.subject || '').replace(/^CN=/, '').split(',')[0] || c.thumbprint;
+      const label = name + ' · ' + (c.issuer || '').replace(/^CN=/, '').split(',')[0] + ' · until ' + new Date(c.not_after).toLocaleDateString() + (why ? ' (' + why + ')' : '');
+      const option = new Option(label, c.thumbprint);
+      option.disabled = !usable && c.thumbprint !== keep;
+      select.appendChild(option);
+      if (c.thumbprint === keep) found = true;
+    });
+    if (keep && !found) select.appendChild(new Option(keep + ' (not found in the store)', keep));
+    select.value = keep || '';
+    note.textContent = data.error ? 'Could not read the store: ' + data.error : (data.certificates || []).length ? '' : 'The store has no certificates.';
+  } catch (err) {
+    block.hidden = true;
+  }
+}
+
+$('btn-tls-store-refresh').onclick = () => loadStoreCertificates();
+$('tls_store').onchange = () => {
+  if ($('tls_store').value) ['tls_p12', 'tls_p12_pass', 'tls_cert', 'tls_key'].forEach(id => { $(id).value = ''; });
+};
+['tls_p12', 'tls_cert', 'tls_key'].forEach(id => {
+  $(id).addEventListener('input', () => { if ($(id).value.trim()) $('tls_store').value = ''; });
+});
+
 function readTLS() {
   return {
+    store_thumbprint: $('tls-store-block').hidden ? '' : $('tls_store').value,
     pkcs12_file: $('tls_p12').value.trim(),
     pkcs12_password: $('tls_p12_pass').value,
     client_cert_file: $('tls_cert').value.trim(),
