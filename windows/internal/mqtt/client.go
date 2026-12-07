@@ -466,20 +466,13 @@ func (c *Client) connectAndServe(ctx context.Context) error {
 }
 
 func acceptsCommands(e config.ExposeConfig) bool {
-	return e.RemoteLock || e.MediaCommandsEnabled() || e.DisplayState
+	return actions.AcceptsCommands(e)
 }
 
+// commandAllowed reports whether the settings let a remote command run. Every
+// transport that can receive commands uses the same rule (actions.Allowed).
 func commandAllowed(e config.ExposeConfig, action string) bool {
-	switch action {
-	case "lock":
-		return e.RemoteLock
-	case "display_sleep":
-		return e.DisplayState
-	case "media_play_pause", "media_play", "media_pause", "media_next", "media_prev",
-		"media_stop", "volume_mute", "volume_up", "volume_down":
-		return e.MediaActionAllowed(action)
-	}
-	return false
+	return actions.Allowed(e, action)
 }
 
 func (c *Client) PublishTelemetry(snap telemetry.Snapshot) error {

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"sync"
 	"testing"
+
+	"satellite/internal/config"
 )
 
 type mockExecutor struct {
@@ -264,5 +266,44 @@ func TestRegistryIsSafeForConcurrentUse(t *testing.T) {
 	wg.Wait()
 	if n := len(mock.Calls()); n != 50 {
 		t.Fatalf("expected 50 volume_up calls, got %d", n)
+	}
+}
+
+func TestAllowedFollowsTheSwitches(t *testing.T) {
+	none := config.ExposeConfig{}
+	for _, action := range Commands {
+		if Allowed(none, action) {
+			t.Errorf("%s must be refused when nothing is switched on", action)
+		}
+	}
+	if !Allowed(config.ExposeConfig{RemoteLock: true}, "lock") || Allowed(config.ExposeConfig{RemoteLock: true}, "display_sleep") {
+		t.Error("lock is gated by the remote lock switch only")
+	}
+	if !Allowed(config.ExposeConfig{DisplayState: true}, "display_sleep") || Allowed(config.ExposeConfig{DisplayState: true}, "lock") {
+		t.Error("display sleep is gated by the display switch only")
+	}
+	media := config.ExposeConfig{MediaControl: true}
+	for _, action := range Commands {
+		want := action != "lock" && action != "display_sleep"
+		if Allowed(media, action) != want {
+			t.Errorf("%s with media control on: got %v, want %v", action, !want, want)
+		}
+	}
+	if Allowed(config.ExposeConfig{RemoteLock: true, MediaControl: true, DisplayState: true}, "shutdown") {
+		t.Error("an unknown action must never be allowed")
+	}
+	if AcceptsCommands(none) || !AcceptsCommands(config.ExposeConfig{RemoteLock: true}) {
+		t.Error("AcceptsCommands should follow the switches")
+	}
+}
+
+func TestEveryCommandIsCanonicalAndRunnable(t *testing.T) {
+	for _, action := range Commands {
+		if Canonical(action) != action {
+			t.Errorf("%s is not its own canonical name", action)
+		}
+		if err := NewRegistryWithExecutor(newMockExecutor()).Execute(action); err != nil {
+			t.Errorf("%s: %v", action, err)
+		}
 	}
 }

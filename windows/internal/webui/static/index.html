@@ -2408,10 +2408,11 @@ let latestConnections = null;
 let diagnosticsCapturedAt = null;
 const diagnosticCards = {};
 const diagnosticTests = new Set();
-const DIAGNOSTIC_TITLES = { mqtt: 'MQTT broker', home_assistant: 'Home Assistant (mobile app)', telemetry_webhook: 'Telemetry webhook' };
+const DIAGNOSTIC_TITLES = { mqtt: 'MQTT broker', home_assistant: 'Home Assistant (mobile app)', home_assistant_commands: 'Home Assistant commands', telemetry_webhook: 'Telemetry webhook' };
 const DIAGNOSTIC_NOTES = {
   mqtt: 'Sent updates have left Satellite, but the broker does not acknowledge them. Check Home Assistant to confirm they arrived.',
   home_assistant: 'Home Assistant confirms each update, so a delivered report has reached it. Reporting can wait until a change or heartbeat is due.',
+  home_assistant_commands: 'Home Assistant sends commands (lock, display sleep, media) over its websocket. This stays idle until Home Assistant is set up and a command is switched on in Privacy.',
   telemetry_webhook: 'A successful HTTP response means the receiver accepted the snapshot. Reporting can wait until a change or heartbeat is due.',
 };
 const DIAGNOSTIC_LABELS = {
@@ -2442,7 +2443,11 @@ function buildDiagnosticCard(kind) {
   const stats = document.createElement('dl');
   stats.className = 'diagnostic-stats';
   const fields = {};
-  const labels = {
+  const commands = kind === 'home_assistant_commands';
+  const labels = commands ? {
+    attempts: 'Connection attempts', failures: 'Failures', reconnects: 'Reconnects', last_connected: 'Last connected',
+    last_disconnected: 'Last disconnected', next_retry: 'Next retry', since: 'Tracking since',
+  } : {
     attempts: kind === 'mqtt' ? 'Connection attempts' : 'Delivery attempts',
     publishes: kind === 'mqtt' ? 'Telemetry updates sent' : kind === 'home_assistant' ? 'Reports delivered' : 'Snapshots accepted', failures: 'Failures',
     ...(kind === 'mqtt' ? { reconnects: 'Reconnects', last_connected: 'Last connected', last_disconnected: 'Last disconnected' } : {}),
@@ -2468,6 +2473,7 @@ function buildDiagnosticCard(kind) {
   button.dataset.click = 'testDiagnostic';
   button.dataset.arg = kind;
   button.textContent = { mqtt: 'Test broker connection', home_assistant: 'Test Home Assistant connection', telemetry_webhook: 'Send test snapshot' }[kind];
+  button.hidden = commands; // there is nothing to send as a test: commands only arrive
   card.appendChild(button);
   const result = document.createElement('p');
   result.className = 'diagnostic-test-result';
@@ -2551,13 +2557,13 @@ function renderDiagnostics(connections) {
   latestConnections = connections;
   diagnosticsCapturedAt = new Date().toISOString();
   $('diagnostics-updated').textContent = 'Updated ' + diagnosticTime(diagnosticsCapturedAt);
-  ['mqtt', 'home_assistant', 'telemetry_webhook'].forEach(kind => {
+  ['mqtt', 'home_assistant', 'home_assistant_commands', 'telemetry_webhook'].forEach(kind => {
     const data = connections[kind];
     if (!data) return;
     const card = diagnosticCards[kind] || (diagnosticCards[kind] = buildDiagnosticCard(kind));
     if (card.trackingSince && card.trackingSince !== data.since) card.result.textContent = '';
     card.trackingSince = data.since;
-    card.status.textContent = DIAGNOSTIC_LABELS[data.status] || 'Unknown';
+    card.status.textContent = (kind === 'home_assistant_commands' && data.status === 'waiting' ? 'Waiting for registration' : DIAGNOSTIC_LABELS[data.status]) || 'Unknown';
     const active = !['disabled', 'unavailable', 'unconfigured'].includes(data.status);
     const good = ['connected', 'healthy'].includes(data.status) && !data.current_error;
     card.status.className = 'diagnostic-status' + (good ? ' good' : active ? ' warn' : '');

@@ -67,7 +67,7 @@ Use the following HTTP methods. JSON request bodies should use
 | Method | Path | Request body | Result |
 | --- | --- | --- | --- |
 | GET | `/api/status` | None | MQTT status, last telemetry snapshot, the list of enabled sensors, update status |
-| GET | `/api/diagnostics` | None | MQTT, Home Assistant and telemetry webhook connection diagnostics |
+| GET | `/api/diagnostics` | None | MQTT, Home Assistant, Home Assistant commands (the websocket that receives remote commands) and telemetry webhook connection diagnostics |
 | POST | `/api/diagnostics/test` | `{"transport":"mqtt"}`, `{"transport":"home_assistant"}` or `{"transport":"telemetry_webhook"}` | Test the saved connection and return a credential-free result |
 | GET | `/api/screen-thumbnail` | None | Latest screen thumbnail as a JPEG (only while the screen thumbnail sensor is on) |
 | GET | `/api/displays` | None | Connected displays, with number, device name, primary flag, position, and resolution |

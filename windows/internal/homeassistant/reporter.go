@@ -278,6 +278,22 @@ func (r *Reporter) registration(cfg config.Config) (reg Registration, fresh bool
 	return r.register(cfg)
 }
 
+// CurrentRegistration returns the saved registration for the configured
+// instance, without registering. ok is false until the first report has
+// registered this computer.
+func (r *Reporter) CurrentRegistration(cfg config.Config) (Registration, bool) {
+	r.mu.Lock()
+	saved := r.saved
+	r.mu.Unlock()
+	if saved == nil && r.Store != nil {
+		saved = r.Store.Load()
+	}
+	if saved != nil && SameInstance(saved.URL, cfg.HomeAssistant.URL) {
+		return saved.Registration, true
+	}
+	return Registration{}, false
+}
+
 func (r *Reporter) register(cfg config.Config) (Registration, bool, error) {
 	ha := cfg.HomeAssistant
 	if strings.TrimSpace(ha.AccessToken) == "" {

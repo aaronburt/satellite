@@ -61,27 +61,28 @@ const (
 )
 
 type Server struct {
-	mu               sync.Mutex
-	server           *http.Server
-	cancelBase       context.CancelFunc
-	listener         net.Listener
-	host             string
-	port             int
-	token            string
-	collector        *telemetry.Collector
-	mqttClient       *mqtt.Client
-	telemetryWebhook *output.Webhook
-	homeAssistant    *homeassistant.Reporter
-	updater          *updater.Checker
-	caps             capabilities.PlatformCapabilities
-	running          bool
-	webUIEnabled     bool
-	jsonEnabled      bool
-	apiKey           string
-	devMode          bool
-	thumbs           *screenthumb.Store
-	listDisplays     func() ([]screenthumb.Display, error)
-	checkICUESDK     func() icue.SDKStatus
+	mu                    sync.Mutex
+	server                *http.Server
+	cancelBase            context.CancelFunc
+	listener              net.Listener
+	host                  string
+	port                  int
+	token                 string
+	collector             *telemetry.Collector
+	mqttClient            *mqtt.Client
+	telemetryWebhook      *output.Webhook
+	homeAssistant         *homeassistant.Reporter
+	homeAssistantCommands *homeassistant.Listener
+	updater               *updater.Checker
+	caps                  capabilities.PlatformCapabilities
+	running               bool
+	webUIEnabled          bool
+	jsonEnabled           bool
+	apiKey                string
+	devMode               bool
+	thumbs                *screenthumb.Store
+	listDisplays          func() ([]screenthumb.Display, error)
+	checkICUESDK          func() icue.SDKStatus
 	// thumbSeen is when a page last asked for the screen preview
 	// (unix nanoseconds, 0 = never).
 	thumbSeen atomic.Int64
@@ -120,6 +121,13 @@ func (s *Server) SetHomeAssistant(r *homeassistant.Reporter) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.homeAssistant = r
+}
+
+// SetHomeAssistantCommands lets the Diagnostics tab report on Home Assistant's remote commands.
+func (s *Server) SetHomeAssistantCommands(l *homeassistant.Listener) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.homeAssistantCommands = l
 }
 
 // SetDevMode makes the page load from disk on every request (used by --debug).

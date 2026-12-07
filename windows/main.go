@@ -145,6 +145,9 @@ func main() {
 	haSink := homeassistant.NewReporter(config.Get, caps,
 		homeassistant.NewStore(filepath.Join(config.ConfigDir(), "home_assistant.json")))
 	server.SetHomeAssistant(haSink)
+	// Remote commands from Home Assistant run through the same registry as MQTT commands.
+	haCommands := homeassistant.NewListener(config.Get, haSink.CurrentRegistration, mqttClient.Registry().Execute)
+	server.SetHomeAssistantCommands(haCommands)
 	sinks := []output.Sink{
 		output.SinkFunc{SinkName: "mqtt", Fn: mqttClient.PublishTelemetry},
 		webhookSink,
@@ -209,6 +212,7 @@ func main() {
 		cancelTicker()
 		thumbs.Close()
 		webhookSink.Close()
+		haCommands.Close()
 		haSink.Close()
 		mqttClient.Stop()
 		server.Stop()
