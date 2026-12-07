@@ -24,6 +24,7 @@ import (
 	"satellite/internal/actions"
 	"satellite/internal/capabilities"
 	"satellite/internal/config"
+	"satellite/internal/homeassistant"
 	"satellite/internal/icue"
 	"satellite/internal/logger"
 	"satellite/internal/mqtt"
@@ -70,6 +71,7 @@ type Server struct {
 	collector        *telemetry.Collector
 	mqttClient       *mqtt.Client
 	telemetryWebhook *output.Webhook
+	homeAssistant    *homeassistant.Reporter
 	updater          *updater.Checker
 	caps             capabilities.PlatformCapabilities
 	running          bool
@@ -111,6 +113,13 @@ func (s *Server) SetTelemetryWebhook(w *output.Webhook) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.telemetryWebhook = w
+}
+
+// SetHomeAssistant lets the Diagnostics tab report on the Home Assistant output.
+func (s *Server) SetHomeAssistant(r *homeassistant.Reporter) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.homeAssistant = r
 }
 
 // SetDevMode makes the page load from disk on every request (used by --debug).
@@ -417,6 +426,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/action", api(s.handleAction))
 	mux.HandleFunc("/api/test-connection", api(s.handleTestConnection))
 	mux.HandleFunc("/api/test-tls", api(s.handleTestTLS))
+	mux.HandleFunc("/api/test-home-assistant", api(s.handleTestHomeAssistant))
 	mux.HandleFunc("/api/test-webhook", api(s.handleTestWebhook))
 	mux.HandleFunc("/api/test-telemetry-webhook", api(s.handleTestTelemetryWebhook))
 	mux.HandleFunc("/api/update", api(s.handleUpdateStatus))
@@ -600,15 +610,17 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		frame.Displays = s.displayFrames(cfg.ScreenThumbnailDisplays, store)
 	}
 	snap := s.collector.Last()
+	connections := s.connectionDiagnostics()
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"mqtt_status":   string(s.mqttClient.Status()),
-		"connections":   s.connectionDiagnostics(),
-		"telemetry":     snap,
-		"sensors":       applySensorThresholds(BuildSensors(expose, caps, snap, frame, time.Now()), cfg.SensorThresholds),
-		"update_status": updateStatus,
-		"privacy_pause": pause,
-		"privacy":       privacyOverview(cfg, caps, pause.Paused, s.IsJSONEnabled()),
+		"mqtt_status":      string(s.mqttClient.Status()),
+		"reporting_status": reportingStatus(cfg, s.mqttClient.Status(), connections),
+		"connections":      connections,
+		"telemetry":        snap,
+		"sensors":          applySensorThresholds(BuildSensors(expose, caps, snap, frame, time.Now()), cfg.SensorThresholds),
+		"update_status":    updateStatus,
+		"privacy_pause":    pause,
+		"privacy":          privacyOverview(cfg, caps, pause.Paused, s.IsJSONEnabled()),
 	})
 }
 
@@ -723,6 +735,7 @@ func redactConfig(cfg config.Config) config.Config {
 	cfg.TelemetryWebhook.BearerToken = ""
 	cfg.Webhook.Secret = ""
 	cfg.TLS.PKCS12Password = ""
+	cfg.HomeAssistant.AccessToken = ""
 	return cfg
 }
 
@@ -732,6 +745,7 @@ const (
 	clearTelemetryBearer = "telemetry_webhook.bearer_token"
 	clearWebhookSecret   = "webhook.secret"
 	clearPKCS12Password  = "tls.pkcs12_password"
+	clearHAToken         = "home_assistant.access_token"
 )
 
 // secretField reads the secret a clear_secrets name refers to.
@@ -740,6 +754,7 @@ var secretField = map[string]func(*config.Config) *string{
 	clearTelemetryBearer: func(c *config.Config) *string { return &c.TelemetryWebhook.BearerToken },
 	clearWebhookSecret:   func(c *config.Config) *string { return &c.Webhook.Secret },
 	clearPKCS12Password:  func(c *config.Config) *string { return &c.TLS.PKCS12Password },
+	clearHAToken:         func(c *config.Config) *string { return &c.HomeAssistant.AccessToken },
 }
 
 // parseClearSecrets reads the optional "clear_secrets" list from a save
@@ -762,8 +777,8 @@ func parseClearSecrets(raw []byte) (map[string]bool, error) {
 	for _, name := range *req.ClearSecrets {
 		field, ok := secretField[name]
 		if !ok {
-			return nil, fmt.Errorf("clear_secrets: unknown secret %q (allowed: %s, %s, %s, %s)",
-				name, clearMQTTPassword, clearTelemetryBearer, clearWebhookSecret, clearPKCS12Password)
+			return nil, fmt.Errorf("clear_secrets: unknown secret %q (allowed: %s, %s, %s, %s, %s)",
+				name, clearMQTTPassword, clearTelemetryBearer, clearWebhookSecret, clearPKCS12Password, clearHAToken)
 		}
 		if *field(&sent) != "" {
 			return nil, fmt.Errorf("clear_secrets: %s is both set and cleared in the same request", name)
@@ -797,6 +812,12 @@ func mergeIncomingConfig(prev, next config.Config) config.Config {
 	if next.TLS.PKCS12Password == "" && next.TLS.PKCS12File == prev.TLS.PKCS12File {
 		next.TLS.PKCS12Password = prev.TLS.PKCS12Password
 	}
+	// The access token is an admin credential for Home Assistant, so a blank
+	// one is only kept for the same instance, never carried to a new address.
+	if next.HomeAssistant.AccessToken == "" && homeassistant.SameInstance(next.HomeAssistant.URL, prev.HomeAssistant.URL) {
+		next.HomeAssistant.AccessToken = prev.HomeAssistant.AccessToken
+	}
+	next.HomeAssistant.URL = strings.TrimSpace(next.HomeAssistant.URL)
 	next.TelemetryWebhook.URL = strings.TrimSpace(next.TelemetryWebhook.URL)
 	next.Webhook.URL = strings.TrimSpace(next.Webhook.URL)
 	next.Webhook.MinLevel = strings.ToLower(strings.TrimSpace(next.Webhook.MinLevel))
@@ -1153,6 +1174,31 @@ func (s *Server) handleTestTLS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "info": info})
+}
+
+// handleTestHomeAssistant checks the URL, token and Mobile App integration
+// without registering anything. A blank URL or token falls back to the saved
+// one, but the saved token only ever goes to the saved instance.
+func (s *Server) handleTestHomeAssistant(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req config.HomeAssistantConfig
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	current := config.Get()
+	req.URL, req.AccessToken = savedSecretFor(req.URL, req.AccessToken, current.HomeAssistant.URL, current.HomeAssistant.AccessToken)
+	client := &homeassistant.Client{TLS: func() config.TLSConfig { return current.TLS }}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	if err := client.Check(ctx, req.URL, req.AccessToken); err != nil {
+		writeError(w, http.StatusOK, homeassistant.Problem(err).Message+" "+homeassistant.Problem(err).Hint)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
 }
 
 // withSavedMQTTPassword fills a blank password from the saved config, but

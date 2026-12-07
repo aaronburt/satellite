@@ -13,12 +13,13 @@ func configWithSecrets() config.Config {
 	cfg.TelemetryWebhook.BearerToken = "tw-token-xyz"
 	cfg.Webhook.Secret = "log-secret-xyz"
 	cfg.TLS = config.TLSConfig{PKCS12File: "client.p12", PKCS12Password: "p12-pass-xyz"}
+	cfg.HomeAssistant = config.HomeAssistantConfig{Enabled: true, URL: "http://ha.local:8123", AccessToken: "ha-token-xyz"}
 	return cfg
 }
 
 func assertNoSecrets(t *testing.T, body []byte) {
 	t.Helper()
-	for _, s := range []string{"mqtt-pass-xyz", "tw-token-xyz", "log-secret-xyz", "p12-pass-xyz", "new-pass"} {
+	for _, s := range []string{"mqtt-pass-xyz", "tw-token-xyz", "log-secret-xyz", "p12-pass-xyz", "ha-token-xyz", "new-pass"} {
 		if strings.Contains(string(body), s) {
 			t.Errorf("response leaked %q: %s", s, body)
 		}
@@ -34,6 +35,7 @@ func TestClearSecretsClearsEachSecretIndividually(t *testing.T) {
 		{"telemetry_webhook.bearer_token", func(c config.Config) string { return c.TelemetryWebhook.BearerToken }},
 		{"webhook.secret", func(c config.Config) string { return c.Webhook.Secret }},
 		{"tls.pkcs12_password", func(c config.Config) string { return c.TLS.PKCS12Password }},
+		{"home_assistant.access_token", func(c config.Config) string { return c.HomeAssistant.AccessToken }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

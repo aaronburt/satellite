@@ -56,8 +56,8 @@ func TestDiagnosticsEndpointAuthAndMethods(t *testing.T) {
 	var status struct {
 		Connections map[string]diagnostics.Snapshot `json:"connections"`
 	}
-	if err := json.Unmarshal(body, &status); err != nil || len(status.Connections) != 2 {
-		t.Fatalf("status must include both diagnostics: %v, %s", err, body)
+	if err := json.Unmarshal(body, &status); err != nil || len(status.Connections) != 3 {
+		t.Fatalf("status must include all three diagnostics: %v, %s", err, body)
 	}
 	srv.SetWebUIEnabled(false)
 	for _, path := range []string{"/api/diagnostics", "/api/diagnostics/test"} {

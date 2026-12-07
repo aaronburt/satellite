@@ -67,8 +67,8 @@ Use the following HTTP methods. JSON request bodies should use
 | Method | Path | Request body | Result |
 | --- | --- | --- | --- |
 | GET | `/api/status` | None | MQTT status, last telemetry snapshot, the list of enabled sensors, update status |
-| GET | `/api/diagnostics` | None | MQTT and telemetry webhook connection diagnostics |
-| POST | `/api/diagnostics/test` | `{"transport":"mqtt"}` or `{"transport":"telemetry_webhook"}` | Test the saved connection and return a credential-free result |
+| GET | `/api/diagnostics` | None | MQTT, Home Assistant and telemetry webhook connection diagnostics |
+| POST | `/api/diagnostics/test` | `{"transport":"mqtt"}`, `{"transport":"home_assistant"}` or `{"transport":"telemetry_webhook"}` | Test the saved connection and return a credential-free result |
 | GET | `/api/screen-thumbnail` | None | Latest screen thumbnail as a JPEG (only while the screen thumbnail sensor is on) |
 | GET | `/api/displays` | None | Connected displays, with number, device name, primary flag, position, and resolution |
 | GET | `/api/capabilities` | None | OS name and supported-feature booleans |
@@ -80,6 +80,7 @@ Use the following HTTP methods. JSON request bodies should use
 | POST | `/api/test-connection` | MQTT settings object | Test a broker connection |
 | POST | `/api/test-webhook` | Log webhook settings object | Send a test log event |
 | POST | `/api/test-telemetry-webhook` | Telemetry webhook settings object | Send a live telemetry snapshot |
+| POST | `/api/test-home-assistant` | `home_assistant` settings object | Check the URL, token and Mobile App integration; registers nothing |
 | POST | `/api/test-tls` | `tls` settings object | Load the client certificate and CA files and report subject and expiry; connects nowhere |
 | GET | `/api/update` | None | Current update-check status |
 | POST | `/api/update/check` | None | Check GitHub for a release now |
@@ -206,18 +207,21 @@ endpoint sends `Allow: GET` on HTTP 405; the test endpoint sends `Allow: POST`.
 
 `GET /api/config` returns the configuration model from
 [`config.go`](../windows/internal/config/config.go). The saved MQTT password,
-telemetry webhook bearer token, log webhook secret and PKCS#12 password
-(`tls.pkcs12_password`) are returned as empty strings. The `/json` API key remains present, so treat the response as sensitive.
+telemetry webhook bearer token, log webhook secret, PKCS#12 password
+(`tls.pkcs12_password`) and Home Assistant access token
+(`home_assistant.access_token`) are returned as empty strings. The `/json` API key remains present, so treat the response as sensitive.
 
 `POST /api/config` accepts a partial object. Omitted fields retain their saved
 values, including omitted fields inside nested objects. Empty strings for the
 secrets listed above also retain their saved values, so an empty string
 never clears a secret. A blank `tls.pkcs12_password` is kept only while
-`tls.pkcs12_file` is unchanged, so a password never follows a different file.
+`tls.pkcs12_file` is unchanged, and a blank `home_assistant.access_token` only while
+`home_assistant.url` points at the same instance, so a secret never follows a different file
+or server.
 
 To clear a saved secret, list it in `clear_secrets`. The allowed names are
 `mqtt.password`, `telemetry_webhook.bearer_token`, `webhook.secret`, and
-`tls.pkcs12_password`;
+`tls.pkcs12_password`, and `home_assistant.access_token`;
 listing a name twice is harmless. `clear_secrets` can be combined with other
 changes in the same request:
 

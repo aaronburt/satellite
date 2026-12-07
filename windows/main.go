@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -14,6 +15,7 @@ import (
 	"satellite/internal/capabilities"
 	"satellite/internal/collectloop"
 	"satellite/internal/config"
+	"satellite/internal/homeassistant"
 	"satellite/internal/logger"
 	"satellite/internal/mqtt"
 	"satellite/internal/output"
@@ -140,9 +142,13 @@ func main() {
 	// optional generic telemetry webhook.
 	webhookSink := output.NewWebhook(config.Get)
 	server.SetTelemetryWebhook(webhookSink)
+	haSink := homeassistant.NewReporter(config.Get, caps,
+		homeassistant.NewStore(filepath.Join(config.ConfigDir(), "home_assistant.json")))
+	server.SetHomeAssistant(haSink)
 	sinks := []output.Sink{
 		output.SinkFunc{SinkName: "mqtt", Fn: mqttClient.PublishTelemetry},
 		webhookSink,
+		haSink,
 	}
 
 	thumbStore := screenthumb.NewStore()
@@ -203,6 +209,7 @@ func main() {
 		cancelTicker()
 		thumbs.Close()
 		webhookSink.Close()
+		haSink.Close()
 		mqttClient.Stop()
 		server.Stop()
 	}

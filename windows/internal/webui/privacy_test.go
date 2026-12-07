@@ -137,7 +137,7 @@ func TestPrivacyStatusUsesJSONDatasetWithoutEnablingJSON(t *testing.T) {
 	if string(expected) != string(status.Telemetry) {
 		t.Fatalf("privacy dataset differs from collector: %s", status.Telemetry)
 	}
-	if len(status.Privacy.Outputs) != 4 {
+	if len(status.Privacy.Outputs) != 5 {
 		t.Fatalf("outputs = %+v", status.Privacy.Outputs)
 	}
 	for _, output := range status.Privacy.Outputs {

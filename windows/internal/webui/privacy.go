@@ -53,6 +53,7 @@ func privacyOverview(cfg config.Config, caps capabilities.PlatformCapabilities, 
 		"media_commands": media,
 		"outputs": []map[string]interface{}{
 			{"name": "MQTT", "enabled": strings.TrimSpace(cfg.MQTT.Broker) != "", "host": privacyHost(cfg.MQTT.Broker), "data": "Telemetry state, discovery metadata and availability. Enabled screen thumbnails are sent separately as images; RGB can also use separate topics."},
+			{"name": "Home Assistant (mobile app)", "enabled": cfg.HomeAssistant.Enabled && strings.TrimSpace(cfg.HomeAssistant.URL) != "", "host": privacyHost(cfg.HomeAssistant.URL), "data": "This computer as a Home Assistant device, with one sensor per enabled reading. Entities Home Assistant cannot create through this API, such as screen thumbnails and controls, are not sent."},
 			{"name": "Telemetry webhook", "enabled": cfg.TelemetryWebhook.Enabled && strings.TrimSpace(cfg.TelemetryWebhook.URL) != "", "host": privacyHost(cfg.TelemetryWebhook.URL), "data": "Telemetry in a state envelope with device ID, device name, platform, app version and timestamp."},
 			{"name": "JSON API", "enabled": jsonEnabled, "host": "This device", "data": "The snapshot below, returned on request to authenticated /json clients."},
 			{"name": "Log webhook", "enabled": cfg.Webhook.Enabled && strings.TrimSpace(cfg.Webhook.URL) != "", "host": privacyHost(cfg.Webhook.URL), "data": "Log events at the configured severity, separately from telemetry. These events are not shown in the snapshot below."},
