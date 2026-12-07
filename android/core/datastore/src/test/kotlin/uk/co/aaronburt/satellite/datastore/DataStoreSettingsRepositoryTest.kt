@@ -225,6 +225,19 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
+    fun `the call log cursor is unset until set, survives a restart, and can be forgotten`() = runTest {
+        val repo = repository()
+        assertNull(repo.callLogCursor.first())
+
+        repo.saveCallLogCursor(41L)
+        val reopened = reopen()
+        assertEquals(41L, reopened.callLogCursor.first())
+
+        reopened.saveCallLogCursor(null)
+        assertNull(reopen().callLogCursor.first())
+    }
+
+    @Test
     fun `apps are picked and un-picked individually and the choice survives a restart`() = runTest {
         val repo = repository()
         repo.setNotificationAppSelected("com.example.chat", true)

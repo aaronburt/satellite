@@ -562,6 +562,68 @@ actions:
       message: "Someone is trying to unlock {{ trigger.event.data.device_name }}"
 ```
 
+## Call log (Android)
+
+An opt-in **Report calls** switch on the Permissions tab (off by default). Turning it
+on asks Android for the call log permission (`READ_CALL_LOG`); the switch shows on
+only while the permission is held, so taking the permission away in Android's
+settings switches it off. The app does not read the call log at all while it is off.
+
+Each call is reported once, when it ends (that is when Android writes it), to
+whichever transport is selected:
+
+| Transport | Delivered as |
+| --- | --- |
+| MQTT | `<base>/event/call`, QoS 1, not retained |
+| Webhook | the telemetry envelope with `"event": "call"` in place of `state`, and the call's fields beside it |
+| Home Assistant | a **`satellite_call`** event; `data` has the call's fields plus `device_id` and `device_name` |
+
+The fields:
+
+| Field | |
+| --- | --- |
+| `id` | the call log's row id; rises with every call |
+| `type` | `incoming`, `outgoing`, `missed`, `voicemail`, `rejected`, `blocked`, `answered_elsewhere` or `other` |
+| `number` | the other party's number; empty for a private caller |
+| `name` | the contact name the phone has for it; empty if it is not in the contacts |
+| `duration` | seconds connected; 0 when the call never connected |
+| `timestamp` | when the call started, Unix milliseconds |
+
+```json
+{"id": 118, "type": "missed", "number": "+441234567890", "name": "Mum", "duration": 0, "timestamp": 1792800000000}
+```
+
+Delivery uses the same retry rules as notifications (up to 5 tries, nothing older than
+5 minutes). Switching the feature on reports calls from then on, never the history already
+in the log. Calls that end while the app is not running are reported when it next starts
+(at most the newest 20).
+
+While it is on, two sensors join the phone's device on every transport:
+
+| Entity | Platform | State |
+| --- | --- | --- |
+| Missed calls | `sensor` | how many missed calls the user has not looked at yet; the phone clears them when the call log is opened |
+| Last call | `sensor` (`enum`) | the `type` of the newest call, or `none` |
+
+The sensors hold no numbers or names (Home Assistant keeps every sensor state in its
+database); those are in the events. They are removed again when the switch goes off. Example
+automation:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: satellite_call
+conditions:
+  - "{{ trigger.event.data.type == 'missed' }}"
+actions:
+  - action: notify.notify
+    data:
+      message: "Missed call from {{ trigger.event.data.name or trigger.event.data.number }}"
+```
+
+Not included: answering, ending or placing calls, and SMS (reading or sending text
+messages needs separate permissions that this app does not ask for).
+
 ## Mutual TLS (Android)
 
 Settings has a **Mutual TLS** section, used by every encrypted connection the

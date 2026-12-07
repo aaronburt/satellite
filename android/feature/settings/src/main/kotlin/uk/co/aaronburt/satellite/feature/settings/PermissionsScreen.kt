@@ -186,6 +186,8 @@ fun PermissionsScreen(modifier: Modifier = Modifier, deviceAdmin: DeviceAdminVie
             }
         }
 
+        CallLogSection()
+
         SectionLabel(stringResource(R.string.settings_special_access))
         ElevatedCard {
             Column(Modifier.fillMaxWidth()) {

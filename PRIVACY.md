@@ -126,6 +126,14 @@ Assistant asks (if you enabled "Lock phone"), and it tells your Home Assistant, 
 your chosen transport, each time a wrong PIN, pattern or password is entered, with
 the number of wrong tries and the time. It cannot see what was typed, and it does
 not ask for the ability to wipe the phone or change its password.
+On Android there is an optional "Report calls" switch on the Permissions tab, off by default. Turning it
+on asks Android for the call log permission. While it is on, the app watches the phone's call log and, each
+time a call ends, tells your Home Assistant, over your chosen transport, the other party's number and
+contact name (if the phone has one), whether the call was answered, missed or rejected, how long it lasted
+and when it started. It also adds two sensors, the number of unread missed calls and the type of the last call,
+which hold no numbers or names. Calls already in the log when you switch it on are not reported, and nothing
+is stored on the phone beyond the position it has reached in the log. Turning the switch off, or taking the
+permission away in Android's settings, stops all of this.
 
 The desktop web interface is served by the app and listens on your own computer
 by default. The separate JSON endpoint is off by default. Changing the listening

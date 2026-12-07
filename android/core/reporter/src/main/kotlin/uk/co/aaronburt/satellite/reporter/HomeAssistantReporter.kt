@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import uk.co.aaronburt.satellite.calllog.CallLogStates
+import uk.co.aaronburt.satellite.calllog.NoCallLogStates
 import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
@@ -57,7 +59,8 @@ class HomeAssistantReporter @Inject constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val appScope: CoroutineScope,
     private val updateStates: UpdateStatesSource = NoUpdateStates,
-    systemKeys: SystemKeys = SystemKeys.Unavailable
+    systemKeys: SystemKeys = SystemKeys.Unavailable,
+    private val callStates: CallLogStates = NoCallLogStates
 ) {
 
     /** Shared with forwarded notifications, so one lock keeps them and the sensors on one registration. */
@@ -71,6 +74,7 @@ class HomeAssistantReporter @Inject constructor(
     private var pushJob: Job? = null
     private var periodicJob: Job? = null
     private var modeJob: Job? = null
+    private var callJob: Job? = null
     private var retryJob: Job? = null
 
     /** Source of retry jitter in [0,1). Tests pin it. */
@@ -110,6 +114,9 @@ class HomeAssistantReporter @Inject constructor(
         }
 
         pushJob = appScope.launch { keepPushChannelOpen() }
+
+        // A call that just ended moves the missed-call count and the last-call sensor; say so straight away.
+        callJob = appScope.launch { callStates.changes.collect { publish() } }
     }
 
     fun stop() {
@@ -119,6 +126,8 @@ class HomeAssistantReporter @Inject constructor(
         periodicJob = null
         modeJob?.cancel()
         modeJob = null
+        callJob?.cancel()
+        callJob = null
         pushJob?.cancel()
         pushJob = null
         retryJob?.cancel()
@@ -204,7 +213,7 @@ class HomeAssistantReporter @Inject constructor(
     private suspend fun readings(): List<HomeAssistantMobileApp.Reading> {
         val enabledControls = settingsRepository.enabledControls.first()
         val activeKeys = EntityCatalog.activeKeys(enabledControls)
-        val states = runCatching { telemetry.read() + updateStates.read() }
+        val states = runCatching { telemetry.read() + updateStates.read() + callStates.read() }
             .getOrDefault(emptyMap())
             .filterKeys { it in activeKeys }
         return HomeAssistantMobileApp.readings(

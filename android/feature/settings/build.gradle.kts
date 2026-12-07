@@ -46,6 +46,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:discovery"))
     implementation(project(":core:reporter"))
     implementation(project(":core:deviceadmin"))
     implementation(project(":core:update"))

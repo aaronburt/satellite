@@ -4,6 +4,7 @@ import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import uk.co.aaronburt.satellite.model.CallEvent
 import uk.co.aaronburt.satellite.model.LocationFix
 import uk.co.aaronburt.satellite.model.UnlockFailure
 
@@ -110,6 +111,13 @@ object HomeAssistantMobileApp {
         put("failed_attempts", failure.failedAttempts)
         put("timestamp", failure.timestampMillis)
     }
+
+    /** The `event_type` fired for each call in the phone's call log, so an automation can react to a missed call. */
+    const val CALL_EVENT = "satellite_call"
+
+    /** Fires [CALL_EVENT] with the call's fields (see [CallPayloadBuilder]). */
+    fun callEventBody(info: DeviceInfo, call: CallEvent): String =
+        fireEvent(CALL_EVENT, info) { CallPayloadBuilder.putCall(this, call) }
 
     private fun fireEvent(eventType: String, info: DeviceInfo, data: JSONObject.() -> Unit): String = webhook(
         "fire_event",

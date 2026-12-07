@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:tls"))
     implementation(project(":core:discovery"))
     implementation(project(":core:telemetry"))
+    implementation(project(":core:calllog"))
     implementation(project(":core:findphone"))
     implementation(project(":core:deviceadmin"))
     implementation(project(":core:update"))

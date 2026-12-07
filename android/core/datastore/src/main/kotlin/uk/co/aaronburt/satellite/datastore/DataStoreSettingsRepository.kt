@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -350,6 +351,12 @@ class DataStoreSettingsRepository internal constructor(
             !prefs[Keys.HomeAssistantUrl].isNullOrBlank()
     }.first()
 
+    override val callLogCursor: Flow<Long?> = dataStore.data.map { prefs -> prefs[Keys.CallLogCursor] }
+
+    override suspend fun saveCallLogCursor(id: Long?) {
+        dataStore.edit { prefs -> if (id == null) prefs.remove(Keys.CallLogCursor) else prefs[Keys.CallLogCursor] = id }
+    }
+
     private object Keys {
         val Host = stringPreferencesKey("broker_host")
         val Port = intPreferencesKey("broker_port")
@@ -367,6 +374,7 @@ class DataStoreSettingsRepository internal constructor(
         val EnabledControls = stringSetPreferencesKey("enabled_controls")
         val NotificationsEnabled = booleanPreferencesKey("notifications_enabled")
         val NotificationPackages = stringSetPreferencesKey("notifications_packages")
+        val CallLogCursor = longPreferencesKey("call_log_cursor")
         val WebhookUrl = stringPreferencesKey("webhook_url")
         val LegacyWebhookToken = LegacySecretMigration.LegacyWebhookToken
         val EncryptedWebhookToken = LegacySecretMigration.EncryptedWebhookToken

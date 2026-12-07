@@ -112,6 +112,16 @@ interface SettingsRepository {
     /** Replaces the whole selection, e.g. for "select all" and "clear". */
     suspend fun saveNotificationApps(packages: Set<String>)
 
+    /**
+     * The id of the newest call log row that has been reported, or `null` while the call log is not
+     * being watched. It is what keeps a call from being reported twice (or a whole history from being
+     * reported when the user first switches the feature on).
+     */
+    val callLogCursor: Flow<Long?>
+
+    /** Saves the newest reported call log row id, or forgets it when `null`. */
+    suspend fun saveCallLogCursor(id: Long?)
+
     /** Stable identifier for this install, used in MQTT topics. Generated on first use. */
     suspend fun deviceId(): String
 }

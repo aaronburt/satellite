@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Lets Satellite tell Home Assistant about calls (who, when, how long) and count missed ones. It is a
+         runtime permission and the feature is off until the user switches it on on the Permissions tab. -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+
+</manifest>

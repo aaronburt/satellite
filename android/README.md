@@ -43,7 +43,12 @@ connection supports mutual TLS (a client certificate and a private CA).
    reported to Home Assistant. Off by default; it only asks to lock the screen and
    watch unlock attempts, never to wipe the phone. See
    [Device admin](../docs/mqtt-and-webhooks.md#device-admin-anti-theft-android).
-8. Optional: forward notifications from apps you pick, under Settings >
+8. Optional: **Report calls**, a switch on the Permissions tab. It asks for the call log
+   permission, then tells Home Assistant about each call (who, answered or missed, how
+   long) and adds *Missed calls* and *Last call* sensors. Off by default; it reports
+   calls from the moment you switch it on, never the history already in the log. See
+   [Call log](../docs/mqtt-and-webhooks.md#call-log-android).
+9. Optional: forward notifications from apps you pick, under Settings >
    Notification forwarding. It needs Notification access, which the Permissions tab
    links to, and is off until you turn it on. See
    [Notification forwarding](../docs/mqtt-and-webhooks.md#notification-forwarding-android).

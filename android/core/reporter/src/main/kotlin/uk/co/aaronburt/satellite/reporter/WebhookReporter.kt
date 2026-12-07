@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import uk.co.aaronburt.satellite.calllog.CallLogStates
+import uk.co.aaronburt.satellite.calllog.NoCallLogStates
 import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.common.coroutines.DispatchersProvider
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
@@ -42,7 +44,8 @@ class WebhookReporter @Inject constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val appScope: CoroutineScope,
     private val updateStates: UpdateStatesSource = NoUpdateStates,
-    systemKeys: SystemKeys = SystemKeys.Unavailable
+    systemKeys: SystemKeys = SystemKeys.Unavailable,
+    private val callStates: CallLogStates = NoCallLogStates
 ) {
 
     /** Shared with forwarded notifications, which go to the same endpoint over the same TLS settings. */
@@ -51,6 +54,7 @@ class WebhookReporter @Inject constructor(
     private var settingsJob: Job? = null
     private var periodicJob: Job? = null
     private var modeJob: Job? = null
+    private var callJob: Job? = null
     private var retryJob: Job? = null
 
     /** Source of retry jitter in [0,1). Tests pin it. */
@@ -90,6 +94,9 @@ class WebhookReporter @Inject constructor(
                 if (mode == UpdateMode.EVENT_DRIVEN) changeWatcher.register() else changeWatcher.unregister()
             }
         }
+
+        // A call that just ended moves the missed-call count and the last-call sensor; say so straight away.
+        callJob = appScope.launch { callStates.changes.collect { publish() } }
     }
 
     fun stop() {
@@ -99,6 +106,8 @@ class WebhookReporter @Inject constructor(
         periodicJob = null
         modeJob?.cancel()
         modeJob = null
+        callJob?.cancel()
+        callJob = null
         retryJob?.cancel()
         retryJob = null
         changeWatcher.unregister()
@@ -115,7 +124,7 @@ class WebhookReporter @Inject constructor(
         if (settings == null || settings.url.isBlank()) return false
 
         val activeKeys = EntityCatalog.activeKeys(settingsRepository.enabledControls.first())
-        val states = runCatching { telemetry.read() + updateStates.read() }
+        val states = runCatching { telemetry.read() + updateStates.read() + callStates.read() }
             .getOrDefault(emptyMap())
             .filterKeys { it in activeKeys }
         val capturedAt = clock()

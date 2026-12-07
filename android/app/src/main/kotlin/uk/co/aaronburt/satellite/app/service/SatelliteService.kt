@@ -28,6 +28,7 @@ import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.model.ConnectionState
 import uk.co.aaronburt.satellite.model.Transport
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
+import uk.co.aaronburt.satellite.reporter.CallLogMonitor
 import uk.co.aaronburt.satellite.reporter.ReporterCoordinator
 
 /**
@@ -44,6 +45,9 @@ class SatelliteService : Service() {
 
     @Inject
     lateinit var coordinator: ReporterCoordinator
+
+    @Inject
+    lateinit var callLogMonitor: CallLogMonitor
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
@@ -74,6 +78,7 @@ class SatelliteService : Service() {
             }
 
             coordinator.start()
+            callLogMonitor.start()
 
             combine(connectionManager.connectionState, settingsRepository.transport) { state, current ->
                 state to current
@@ -89,6 +94,7 @@ class SatelliteService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        callLogMonitor.stop()
         coordinator.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         notificationManager().cancel(NOTIFICATION_ID)
