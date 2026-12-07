@@ -33,17 +33,19 @@ func requireStoreTests(t *testing.T) {
 	}
 }
 
-func powershell(t *testing.T, script string) string {
+// certutil runs Windows' own certificate tool, which is always there and does not
+// depend on PowerShell modules loading.
+func certutil(t *testing.T, args ...string) string {
 	t.Helper()
-	out, err := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script).CombinedOutput()
+	out, err := exec.Command("certutil", args...).CombinedOutput()
 	if err != nil {
-		t.Fatalf("powershell failed: %v\n%s", err, out)
+		t.Fatalf("certutil %s failed: %v\n%s", strings.Join(args[:min(len(args), 4)], " "), err, out)
 	}
 	return string(out)
 }
 
-// importIdentity puts the certificate and key in the Personal store (the key is
-// created by Windows and marked non-exportable) and removes them when the test ends.
+// importIdentity puts the certificate and key in the Personal store and removes
+// the certificate again when the test ends.
 func importIdentity(t *testing.T, leaf *x509.Certificate, key crypto.PrivateKey) string {
 	t.Helper()
 	const password = "test-password"
@@ -56,11 +58,10 @@ func importIdentity(t *testing.T, leaf *x509.Certificate, key crypto.PrivateKey)
 		t.Fatal(err)
 	}
 	thumb := thumbprintOf(leaf)
-	powershell(t, `Import-PfxCertificate -FilePath '`+path+`' -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString -String '`+password+`' -AsPlainText -Force) | Out-Null`)
-	t.Cleanup(func() {
-		_ = exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-			`Get-Item Cert:\CurrentUser\My\`+thumb+` -ErrorAction SilentlyContinue | Remove-Item -DeleteKey -ErrorAction SilentlyContinue`).Run()
-	})
+	// Into the current user's Personal store, with the key in the CNG software provider
+	// (the one current Windows uses) and not exportable.
+	certutil(t, "-f", "-user", "-csp", "Microsoft Software Key Storage Provider", "-p", password, "-importpfx", "My", path, "NoExport")
+	t.Cleanup(func() { _ = exec.Command("certutil", "-user", "-delstore", "My", thumb).Run() })
 	return thumb
 }
 
