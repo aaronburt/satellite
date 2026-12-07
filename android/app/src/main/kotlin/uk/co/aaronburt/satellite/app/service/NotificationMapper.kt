@@ -68,7 +68,11 @@ internal object NotificationMapper {
                 null
             }
         }
-        val sender = style.messages.lastOrNull()?.person?.name?.toString()?.trim().orEmpty().ifBlank { title }
+        // A message with no author of its own can come back attributed to the user (the "Me" of the style),
+        // which says nothing about who wrote it, so only another person's name counts as the sender.
+        val own = style.user.name?.toString()?.trim().orEmpty()
+        val author = style.messages.lastOrNull()?.person?.name?.toString()?.trim().orEmpty()
+        val sender = author.takeUnless { it == own }.orEmpty().ifBlank { title }
         val conversation = style.conversationTitle?.toString()?.trim().orEmpty().ifBlank { sender }
         return MessageDetails(
             sender = sender.take(MAX_TITLE_LENGTH),

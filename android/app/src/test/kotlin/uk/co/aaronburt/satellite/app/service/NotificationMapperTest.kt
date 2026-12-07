@@ -238,6 +238,13 @@ class NotificationMapperTest {
     }
 
     @Test
+    fun `a message written by the user is not reported as coming from the contact`() {
+        val message = posted(chat(messages = listOf("On my way" to me))).message!!
+
+        assertEquals("Anna", message.sender)
+    }
+
+    @Test
     fun `a message you can reply to says so`() {
         assertTrue(posted(chat(reply = true)).message!!.canReply)
     }
