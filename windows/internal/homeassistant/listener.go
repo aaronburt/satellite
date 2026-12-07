@@ -2,7 +2,6 @@ package homeassistant
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -36,7 +35,7 @@ type Listener struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
-	cmdMu sync.Mutex // commands run one at a time, in the order they arrived
+	commands chan string // commands wait here and run one at a time, in the order they arrived
 
 	mu     sync.Mutex
 	state  string
@@ -49,8 +48,9 @@ func NewListener(getConfig func() config.Config, registration func(config.Config
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &Listener{
 		GetConfig: getConfig, Registration: registration, Execute: execute, Dial: DialWebsocket,
-		ctx: ctx, cancel: cancel, done: make(chan struct{}), diag: diagnostics.New(),
+		ctx: ctx, cancel: cancel, done: make(chan struct{}), commands: make(chan string, commandQueue), diag: diagnostics.New(),
 	}
+	go l.runCommands()
 	go l.run()
 	return l
 }
@@ -217,22 +217,42 @@ func (l *Listener) noteFailure(op string, err error, kind endKind) {
 	}
 }
 
-// runCommand runs one command if its switch is on. It runs in the order the
-// commands arrived, but not on the connection's read loop, so a slow action
-// cannot make the connection time out.
+// commandQueue is how many commands can wait while one runs. Home Assistant
+// does not send commands in bursts, so a full queue means something is stuck.
+const commandQueue = 32
+
+// runCommand queues one command if its switch is on. Commands run in the order
+// they arrived, but not on the connection's read loop, so a slow action cannot
+// make the connection time out.
 func (l *Listener) runCommand(action string) {
 	if !actions.Allowed(l.GetConfig().Expose, action) {
 		logger.Warn("home_assistant", fmt.Sprintf("Ignoring remote command %q: not enabled in settings", action))
 		return
 	}
-	go func() {
-		l.cmdMu.Lock()
-		defer l.cmdMu.Unlock()
-		logger.Info("home_assistant", fmt.Sprintf("Received remote command from Home Assistant: %s", action))
-		if err := l.Execute(action); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Warn("home_assistant", fmt.Sprintf("Remote command %q failed: %v", action, err))
+	select {
+	case l.commands <- action:
+	default:
+		logger.Warn("home_assistant", fmt.Sprintf("Dropping remote command %q: too many are waiting", action))
+	}
+}
+
+func (l *Listener) runCommands() {
+	for {
+		select {
+		case <-l.ctx.Done():
+			return
+		case action := <-l.commands:
+			// The switch may have been turned off while the command waited.
+			if !actions.Allowed(l.GetConfig().Expose, action) {
+				logger.Warn("home_assistant", fmt.Sprintf("Ignoring remote command %q: not enabled in settings", action))
+				continue
+			}
+			logger.Info("home_assistant", fmt.Sprintf("Received remote command from Home Assistant: %s", action))
+			if err := l.Execute(action); err != nil {
+				logger.Warn("home_assistant", fmt.Sprintf("Remote command %q failed: %v", action, err))
+			}
 		}
-	}()
+	}
 }
 
 // Diagnostics reports the health of the command channel for the Diagnostics tab.

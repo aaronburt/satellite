@@ -503,3 +503,65 @@ func TestListenerSurvivesAnUnexpectedSubscriptionReply(t *testing.T) {
 	ha.push("lock", "c1")
 	eventually(t, "a command", func() bool { return len(r.commands()) == 1 })
 }
+
+func TestListenerRunsManyCommandsInArrivalOrder(t *testing.T) {
+	ha := newFakePush(t)
+	r := startPushRig(t, ha, nil)
+	r.waitSubscribed(1)
+
+	var want []string
+	for i := 0; i < 20; i++ {
+		action := []string{"volume_up", "volume_down", "media_next", "media_prev"}[i%4]
+		want = append(want, action)
+		ha.push(action, fmt.Sprintf("c%d", i))
+	}
+	eventually(t, "every command", func() bool { return len(r.commands()) == len(want) })
+	if got := r.commands(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("commands ran out of order:\ngot  %v\nwant %v", got, want)
+	}
+}
+
+func TestSlowCommandDoesNotBlockTheConnection(t *testing.T) {
+	ha := newFakePush(t)
+	r := startPushRig(t, ha, nil)
+	release := make(chan struct{})
+	r.l.Execute = func(action string) error {
+		r.mu.Lock()
+		r.ran = append(r.ran, action)
+		r.mu.Unlock()
+		<-release
+		return nil
+	}
+	r.waitSubscribed(1)
+
+	ha.push("media_stop", "c1")
+	eventually(t, "the slow command to start", func() bool { return len(r.commands()) == 1 })
+	ha.push("Dinner is ready", "c2")
+	eventually(t, "a later push to be confirmed while the first still runs", func() bool { return len(ha.confirmed()) == 2 })
+	close(release)
+}
+
+func TestCommandSwitchedOffWhileWaitingIsNotRun(t *testing.T) {
+	ha := newFakePush(t)
+	r := startPushRig(t, ha, nil)
+	release := make(chan struct{})
+	r.l.Execute = func(action string) error {
+		r.mu.Lock()
+		r.ran = append(r.ran, action)
+		r.mu.Unlock()
+		<-release
+		return nil
+	}
+	r.waitSubscribed(1)
+
+	ha.push("media_stop", "c1")
+	eventually(t, "the first command to start", func() bool { return len(r.commands()) == 1 })
+	ha.push("lock", "c2") // allowed on arrival, waits behind the first
+	eventually(t, "the second push", func() bool { return len(ha.confirmed()) == 2 })
+	r.set(func(c *config.Config) { c.Expose.RemoteLock = false })
+	close(release)
+	time.Sleep(100 * time.Millisecond)
+	if got := r.commands(); len(got) != 1 {
+		t.Errorf("ran %v: lock was switched off before it got its turn", got)
+	}
+}
