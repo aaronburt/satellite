@@ -33,7 +33,8 @@ class ControlButtonsMessagesTest {
         listOf(
             ControlButtonsResult.NoControlsEnabled,
             ControlButtonsResult.NotConfigured,
-            ControlButtonsResult.Unreachable,
+            ControlButtonsResult.Unreachable(),
+            ControlButtonsResult.Refused("get_services: not_found"),
             ControlButtonsResult.NotAllowed,
             ControlButtonsResult.DeviceNotFound,
             ControlButtonsResult.NotifyUnavailable("notify.mobile_app_pixel_8"),
@@ -57,5 +58,26 @@ class ControlButtonsMessagesTest {
             message(ControlButtonsResult.Failed(created = 2)),
         )
         assertEquals("Home Assistant refused to create a button.", message(ControlButtonsResult.Failed(0)))
+    }
+
+    @Test
+    fun `the reason is shown when there is one`() {
+        assertEquals(
+            "Couldn't reach Home Assistant (the connection ended while signing in: EOFException). " +
+                "Check the connection and try again.",
+            message(ControlButtonsResult.Unreachable("the connection ended while signing in: EOFException")),
+        )
+        assertEquals(
+            "Couldn't reach Home Assistant. Check the connection and try again.",
+            message(ControlButtonsResult.Unreachable()),
+        )
+        assertEquals(
+            "Home Assistant refused a request (asking for the service list: not_found).",
+            message(ControlButtonsResult.Refused("asking for the service list: not_found")),
+        )
+        assertEquals(
+            "Home Assistant refused to create a button after adding 1 (HTTP 400 bad).",
+            message(ControlButtonsResult.Failed(created = 1, detail = "HTTP 400 bad")),
+        )
     }
 }

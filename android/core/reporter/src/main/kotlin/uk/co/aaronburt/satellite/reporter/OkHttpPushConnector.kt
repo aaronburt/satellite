@@ -3,6 +3,7 @@ package uk.co.aaronburt.satellite.reporter
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import okhttp3.OkHttpClient
@@ -46,6 +47,7 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
         }
 
         val incoming = Channel<String>(Channel.UNLIMITED)
+        val ended = AtomicReference<String?>(null)
         val socket = client.newWebSocket(
             request,
             object : WebSocketListener() {
@@ -54,6 +56,7 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
                 }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    ended.compareAndSet(null, "closed by Home Assistant (code $code ${reason.trim()})".trim())
                     webSocket.close(code, reason)
                     incoming.close()
                 }
@@ -63,6 +66,11 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    val status = response?.let { " (HTTP ${it.code})" }.orEmpty()
+                    ended.compareAndSet(
+                        null,
+                        "${t.javaClass.simpleName}: ${t.message.orEmpty().take(MAX_DETAIL)}$status"
+                    )
                     incoming.close()
                 }
             },
@@ -70,6 +78,8 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
 
         return object : PushConnection {
             override val incoming: ReceiveChannel<String> = incoming
+
+            override val failure: String? get() = ended.get()
 
             override fun send(text: String): Boolean = socket.send(text)
 
@@ -86,5 +96,6 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
         const val PING_SECONDS = 30L
         const val CONNECT_TIMEOUT_SECONDS = 15L
         const val NORMAL_CLOSURE = 1000
+        const val MAX_DETAIL = 120
     }
 }

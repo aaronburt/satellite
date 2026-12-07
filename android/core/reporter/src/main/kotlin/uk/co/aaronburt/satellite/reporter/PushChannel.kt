@@ -11,6 +11,9 @@ internal interface PushConnection {
     /** The text frames Home Assistant sends. Closes when the connection ends, for any reason. */
     val incoming: ReceiveChannel<String>
 
+    /** Why the connection ended, if it did and the socket said (a refused address, a closing code), for messages. */
+    val failure: String? get() = null
+
     /** False if the frame could not be queued, because the connection is closing or closed. */
     fun send(text: String): Boolean
 

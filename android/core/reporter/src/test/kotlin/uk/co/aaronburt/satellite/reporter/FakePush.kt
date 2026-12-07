@@ -13,6 +13,10 @@ internal class FakePushConnection : PushConnection {
 
     val sent = CopyOnWriteArrayList<String>()
 
+    /** What the socket reports as why it ended, as a real one does after a failure. */
+    @Volatile
+    override var failure: String? = null
+
     @Volatile
     var closed = false
         private set

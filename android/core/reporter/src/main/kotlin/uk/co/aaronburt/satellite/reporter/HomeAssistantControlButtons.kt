@@ -1,5 +1,6 @@
 package uk.co.aaronburt.satellite.reporter
 
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -22,8 +23,11 @@ sealed interface ControlButtonsResult {
     /** There is no Home Assistant address or token to use. */
     data object NotConfigured : ControlButtonsResult
 
-    /** Home Assistant could not be reached, or the connection failed part-way. */
-    data object Unreachable : ControlButtonsResult
+    /** Home Assistant could not be reached, or the connection failed part-way; [detail] says where and why. */
+    data class Unreachable(val detail: String? = null) : ControlButtonsResult
+
+    /** Home Assistant answered a question with an error other than "not an administrator". */
+    data class Refused(val detail: String) : ControlButtonsResult
 
     /** The token was refused, or belongs to a user who may not create helpers (only administrators may). */
     data object NotAllowed : ControlButtonsResult
@@ -35,7 +39,7 @@ sealed interface ControlButtonsResult {
     data class NotifyUnavailable(val service: String) : ControlButtonsResult
 
     /** Home Assistant refused to create a button; [created] were made before that. */
-    data class Failed(val created: Int) : ControlButtonsResult
+    data class Failed(val created: Int, val detail: String? = null) : ControlButtonsResult
 }
 
 /** Adds the buttons. An interface so screens can be tested without a Home Assistant. */
@@ -99,46 +103,65 @@ class HomeAssistantControlButtons @Inject constructor(
     private class Facts(val haDeviceId: String, val existing: Set<String>)
 
     /** Asks Home Assistant for the phone's device, whether its notify service exists, and which helpers exist. */
-    private suspend fun gather(settings: HomeAssistantSettings, tls: TlsSettings, deviceId: String, service: String) =
-        withSocket(settings, tls) { connection ->
+    private suspend fun gather(
+        settings: HomeAssistantSettings,
+        tls: TlsSettings,
+        deviceId: String,
+        service: String
+    ): Facts {
+        val step = AtomicReference("signing in")
+        return withSocket(settings, tls, step) { connection ->
+            step.set("asking for the device list")
             val registry = HomeAssistantSocket.ask(
                 connection,
                 HomeAssistantLookup.deviceRegistryRequest(REQUEST_DEVICES),
-                REQUEST_DEVICES
+                REQUEST_DEVICES,
+                step.get(),
             )
             val haDeviceId = HomeAssistantLookup.findDevice(registry, deviceId)
                 ?: throw ControlButtonsStop(ControlButtonsResult.DeviceNotFound)
 
+            step.set("asking for the service list")
             val services = HomeAssistantSocket.ask(
                 connection,
                 HomeAssistantLookup.servicesRequest(REQUEST_SERVICES),
-                REQUEST_SERVICES
+                REQUEST_SERVICES,
+                step.get(),
             )
             if (!HomeAssistantLookup.hasNotifyService(services, service)) {
                 throw ControlButtonsStop(ControlButtonsResult.NotifyUnavailable("notify.$service"))
             }
 
+            step.set("asking for the helper list")
             val entries = HomeAssistantSocket.ask(
                 connection,
                 HomeAssistantLookup.templateEntriesRequest(REQUEST_ENTRIES),
-                REQUEST_ENTRIES
+                REQUEST_ENTRIES,
+                step.get(),
             )
             Facts(haDeviceId, HomeAssistantLookup.existingTitles(entries))
         }
+    }
 
     /** Opens the websocket, signs in, runs [conversation], and always closes it again. */
     private suspend fun <T> withSocket(
         settings: HomeAssistantSettings,
         tls: TlsSettings,
+        step: AtomicReference<String>,
         conversation: suspend (PushConnection) -> T
     ): T {
-        val connection = connector.connect(HomeAssistantPush.websocketUrl(settings.url), tls)
-            ?: throw ControlButtonsStop(ControlButtonsResult.Unreachable)
+        val address = HomeAssistantPush.websocketUrl(settings.url)
+        val connection = connector.connect(address, tls)
+            ?: throw ControlButtonsStop(
+                ControlButtonsResult.Unreachable("couldn't open a connection to $address (bad address or certificate)"),
+            )
         try {
             return withTimeoutOrNull(SOCKET_TIMEOUT_MILLIS) {
                 HomeAssistantSocket.authenticate(connection, settings.accessToken)
                 conversation(connection)
-            } ?: throw ControlButtonsStop(ControlButtonsResult.Unreachable)
+            } ?: throw ControlButtonsStop(
+                ControlButtonsResult.Unreachable("no answer from $address within 30 s while ${step.get()}"),
+            )
         } finally {
             connection.close()
         }
@@ -192,17 +215,18 @@ class HomeAssistantControlButtons @Inject constructor(
     /** Why a call that did not succeed ended the attempt. */
     private fun failure(result: PostResult, createdBefore: Int): ControlButtonsResult = when {
         result.code == HTTP_UNAUTHORIZED || result.code == HTTP_FORBIDDEN -> ControlButtonsResult.NotAllowed
-        result.code == null -> ControlButtonsResult.Unreachable
-        else -> failed(createdBefore)
+        result.code == null -> ControlButtonsResult.Unreachable("the helper request got no answer")
+        else -> failed(createdBefore, "HTTP ${result.code} ${result.body.take(MAX_DETAIL)}".trim())
     }
 
-    private fun failed(createdBefore: Int) = ControlButtonsResult.Failed(createdBefore)
+    private fun failed(createdBefore: Int, detail: String? = null) = ControlButtonsResult.Failed(createdBefore, detail)
 
     private companion object {
         const val REQUEST_DEVICES = 1
         const val REQUEST_SERVICES = 2
         const val REQUEST_ENTRIES = 3
         const val SOCKET_TIMEOUT_MILLIS = 30_000L
+        const val MAX_DETAIL = 120
         const val STEP_FORM = "form"
         const val STEP_CREATED = "create_entry"
         const val HTTP_UNAUTHORIZED = 401
