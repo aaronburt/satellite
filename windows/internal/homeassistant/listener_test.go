@@ -20,6 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"satellite/internal/config"
+	"satellite/internal/diagnostics"
 	"satellite/internal/testutil"
 )
 
@@ -302,9 +303,7 @@ func TestListenerReconnectsAfterTheConnectionDrops(t *testing.T) {
 	r.waitSubscribed(2)
 	ha.push("media_play_pause", "c1")
 	eventually(t, "command after reconnecting", func() bool { return len(r.commands()) == 1 })
-	if d := r.l.Diagnostics(); d.Reconnects < 1 {
-		t.Errorf("reconnects = %d", d.Reconnects)
-	}
+	eventually(t, "the reconnect to be counted", func() bool { return r.l.Diagnostics().Reconnects >= 1 })
 }
 
 func TestListenerWaitsForARegistrationAndForACommandToBeSwitchedOn(t *testing.T) {
@@ -368,9 +367,11 @@ func TestListenerDoesNotRetryARefusedTokenUntilSettingsChange(t *testing.T) {
 
 	r.set(func(c *config.Config) { c.HomeAssistant.AccessToken = ha.token })
 	r.waitSubscribed(1)
-	if d := r.l.Diagnostics(); d.Status != "connected" || d.CurrentError != nil {
-		t.Errorf("after fixing the token: %+v", d)
-	}
+	// The fake counts the subscription a moment before the agent has read the reply.
+	eventually(t, "a healthy status after fixing the token", func() bool {
+		d := r.l.Diagnostics()
+		return d.Status == "connected" && d.CurrentError == nil
+	})
 }
 
 func TestListenerDoesNotRetryAGoneRegistration(t *testing.T) {
@@ -430,9 +431,10 @@ func TestListenerExplainsAnUnreachableHomeAssistant(t *testing.T) {
 	url := ha.url()
 	ha.srv.Close()
 	r := startPushRig(t, ha, func(c *config.Config) { c.HomeAssistant.URL = url })
-	eventually(t, "a failure", func() bool { return r.l.Diagnostics().CurrentError != nil })
-	d := r.l.Diagnostics()
-	if d.Status != "failed" || d.CurrentError.Message == "" || d.CurrentError.Hint == "" {
+	// Between attempts the status is "failed" (it flickers to "connecting" while one is being made).
+	var d diagnostics.Snapshot
+	eventually(t, "a failed status", func() bool { d = r.l.Diagnostics(); return d.Status == "failed" && d.CurrentError != nil })
+	if d.CurrentError.Message == "" || d.CurrentError.Hint == "" {
 		t.Errorf("diagnostics = %+v", d)
 	}
 }
