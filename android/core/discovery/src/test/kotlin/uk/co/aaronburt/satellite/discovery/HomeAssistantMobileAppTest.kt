@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.UpdateOutcome
 import uk.co.aaronburt.satellite.model.LocationFix
+import uk.co.aaronburt.satellite.model.UnlockFailure
 
 class HomeAssistantMobileAppTest {
 
@@ -353,5 +354,42 @@ class HomeAssistantMobileAppTest {
         assertEquals("satellite_locate_failed", data.getString("event_type"))
         assertEquals("permission_denied", data.getJSONObject("event_data").getString("reason"))
         assertEquals("abcd1234", data.getJSONObject("event_data").getString("device_id"))
+    }
+
+    @Test
+    fun `a lock that could not happen is an event an automation can trigger on`() {
+        val body = JSONObject(HomeAssistantMobileApp.lockFailedEventBody(info, "not_admin"))
+
+        assertEquals("fire_event", body.getString("type"))
+        val data = body.getJSONObject("data")
+        assertEquals("satellite_lock_failed", data.getString("event_type"))
+        assertEquals("not_admin", data.getJSONObject("event_data").getString("reason"))
+        assertEquals("abcd1234", data.getJSONObject("event_data").getString("device_id"))
+    }
+
+    @Test
+    fun `a wrong unlock attempt is an event carrying the count and the time`() {
+        val body = JSONObject(HomeAssistantMobileApp.unlockFailedEventBody(info, UnlockFailure(4, 1_792_800_000_000L)))
+
+        assertEquals("fire_event", body.getString("type"))
+        val data = body.getJSONObject("data")
+        assertEquals("satellite_unlock_failed", data.getString("event_type"))
+        val eventData = data.getJSONObject("event_data")
+        assertEquals(4, eventData.getInt("failed_attempts"))
+        assertEquals(1_792_800_000_000L, eventData.getLong("timestamp"))
+        assertEquals("abcd1234", eventData.getString("device_id"))
+        assertEquals("Pixel 8", eventData.getString("device_name"))
+    }
+
+    @Test
+    fun `the lock and unlock events are distinct from the locate event`() {
+        assertEquals(
+            3,
+            setOf(
+                HomeAssistantMobileApp.LOCATE_FAILED_EVENT,
+                HomeAssistantMobileApp.LOCK_FAILED_EVENT,
+                HomeAssistantMobileApp.UNLOCK_FAILED_EVENT,
+            ).size,
+        )
     }
 }

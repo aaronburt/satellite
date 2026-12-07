@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.model.LocateResult
+import uk.co.aaronburt.satellite.model.LockResult
 
 class DiscoveryPayloadBuilderTest {
 
@@ -263,6 +264,32 @@ class DiscoveryPayloadBuilderTest {
         assertFalse(ringOnly.has(EntityCatalog.LOCATION))
         assertFalse(ringOnly.has(EntityCatalog.LOCATE_RESULT))
         assertFalse(ringOnly.has(EntityCatalog.CONTROL_LOCATE))
+    }
+
+    @Test
+    fun `lock phone is not exposed until enabled, and brings nothing with it before then`() {
+        listOf(EntityCatalog.CONTROL_LOCK_PHONE, EntityCatalog.LOCK_RESULT).forEach {
+            assertFalse("$it must be opt-in", json.getJSONObject("components").has(it))
+        }
+    }
+
+    @Test
+    fun `lock phone is a button with a lock command topic and no state topic`() {
+        val button = componentsWith(EntityCatalog.CONTROL_LOCK_PHONE).getJSONObject(EntityCatalog.CONTROL_LOCK_PHONE)
+
+        assertEquals("button", button.getString("platform"))
+        assertEquals("satellite/abcd1234/cmd/lock", button.getString("command_topic"))
+        assertFalse(button.has("state_topic"))
+    }
+
+    @Test
+    fun `the lock result sensor lists exactly the outcomes the app can report and follows the lock control`() {
+        val components = componentsWith(EntityCatalog.CONTROL_LOCK_PHONE)
+        val sensor = components.getJSONObject(EntityCatalog.LOCK_RESULT)
+
+        val options = List(sensor.getJSONArray("options").length()) { sensor.getJSONArray("options").getString(it) }
+        assertEquals(LockResult.wireValues, options)
+        assertFalse(componentsWith(EntityCatalog.CONTROL_LOCATE).has(EntityCatalog.LOCK_RESULT))
     }
 
     @Test

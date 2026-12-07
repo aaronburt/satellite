@@ -6,10 +6,12 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
+import uk.co.aaronburt.satellite.deviceadmin.DeviceAdmin
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.findphone.FindPhone
 import uk.co.aaronburt.satellite.model.LocateResult
+import uk.co.aaronburt.satellite.model.LockResult
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 
 /**
@@ -27,7 +29,8 @@ import uk.co.aaronburt.satellite.telemetry.AudioControls
 class CommandRouter @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val audio: AudioControls,
-    private val findPhone: FindPhone
+    private val findPhone: FindPhone,
+    private val deviceAdmin: DeviceAdmin
 ) {
 
     /** True while the "find my phone" alarm is sounding. */
@@ -56,6 +59,9 @@ class CommandRouter @Inject constructor(
 
             // Accepting is all the router does: the caller owns the search and where its answer goes.
             SatelliteCommand.Locate -> EntityCatalog.CONTROL_LOCATE in enabled
+
+            // Accepting is all the router does: the caller owns the lock and where its outcome is reported.
+            SatelliteCommand.LockNow -> EntityCatalog.CONTROL_LOCK_PHONE in enabled
         }
     }
 
@@ -87,6 +93,9 @@ class CommandRouter @Inject constructor(
 
     /** Finds the phone, or `null` if a search is already running. */
     suspend fun locate(): LocateResult? = findPhone.locate()
+
+    /** Locks the screen. [LockResult.NOT_ADMIN] if the user has not switched device admin on. */
+    fun lockNow(): LockResult = deviceAdmin.lockNow()
 
     private companion object {
         const val TAG = "CommandRouter"

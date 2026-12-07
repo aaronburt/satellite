@@ -9,6 +9,7 @@ package uk.co.aaronburt.satellite.discovery
  * Commands:     `<base>/cmd/<action>`        (never retained)
  * Discovery:    `homeassistant/device/satellite_<deviceId>/config` (retained)
  * Notifications: `<base>/event/notification`   (one JSON event per notification, never retained)
+ * Unlock alerts: `<base>/event/unlock_failed`   (one JSON event per wrong unlock attempt, never retained)
  * HA birth:     `homeassistant/status`
  */
 class Topics(private val deviceId: String) {
@@ -23,6 +24,9 @@ class Topics(private val deviceId: String) {
 
     /** Where forwarded notifications are published: not retained, so nothing is replayed to a late subscriber. */
     val notificationEvent: String = "$base/event/notification"
+
+    /** Where wrong unlock attempts are published: an alarm, never retained, so a late subscriber hears nothing old. */
+    val unlockFailedEvent: String = "$base/event/unlock_failed"
 
     val commandPrefix: String = "$base/$COMMAND_SEGMENT/"
 

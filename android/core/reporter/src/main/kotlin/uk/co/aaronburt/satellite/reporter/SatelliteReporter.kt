@@ -227,6 +227,17 @@ class SatelliteReporter @Inject constructor(
         client.publish(topics.state(EntityCatalog.LOCATE_RESULT), result.wire, qos = 1, retain = true)
     }
 
+    /**
+     * Serves the Home Assistant "Lock phone" button: locks the screen, then publishes how that went on the
+     * result sensor, so a press on a phone without device admin does not fail silently. Nothing is
+     * published if the user switched the control off while it ran.
+     */
+    private suspend fun lockFromCommand(topics: Topics) {
+        val result = commandRouter.lockNow()
+        if (EntityCatalog.CONTROL_LOCK_PHONE !in settingsRepository.enabledControls.first()) return
+        client.publish(topics.state(EntityCatalog.LOCK_RESULT), result.wire, qos = 1, retain = true)
+    }
+
     private enum class RefreshOutcome(val payload: String) {
         OK("ok"),
         PARTIAL("partial"),
@@ -255,6 +266,7 @@ class SatelliteReporter @Inject constructor(
                 when (CommandParser.parse(message.topic, message.payload, topics)) {
                     SatelliteCommand.RefreshDiscovery -> refreshFromCommand(topics)
                     SatelliteCommand.Locate -> locateFromCommand(topics)
+                    SatelliteCommand.LockNow -> lockFromCommand(topics)
                     else -> publishStates()
                 }
             }

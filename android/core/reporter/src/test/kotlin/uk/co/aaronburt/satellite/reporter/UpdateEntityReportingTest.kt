@@ -18,6 +18,7 @@ import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeDeviceAdmin
 import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
@@ -59,7 +60,7 @@ class UpdateEntityReportingTest {
         client = client,
         settingsRepository = settings,
         telemetry = DeviceStateReader(context, audio),
-        commandRouter = CommandRouter(settings, audio, FakeFindPhone()),
+        commandRouter = CommandRouter(settings, audio, FakeFindPhone(), FakeDeviceAdmin()),
         audioControls = audio,
         status = ReporterStatus(),
         context = context,

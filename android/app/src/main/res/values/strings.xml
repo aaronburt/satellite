@@ -10,4 +10,6 @@
     <string name="notification_state_error">Error: %1$s</string>
     <string name="notification_state_webhook">Webhook mode</string>
     <string name="notification_state_home_assistant">Home Assistant API mode</string>
+
+    <string name="device_admin_disable_warning">Turning this off lets this app be uninstalled again, and stops Home Assistant from locking the phone or hearing about wrong unlock attempts.</string>
 </resources>

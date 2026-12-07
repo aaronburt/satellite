@@ -22,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_FIND_PHONE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCATE
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCK_PHONE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_VOLUME
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.LocateFailure
@@ -32,6 +33,7 @@ import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeDeviceAdmin
 import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeHomeAssistant
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
@@ -49,6 +51,7 @@ class HomeAssistantReporterTest {
     private val server = MockWebServer()
     private val home = FakeHomeAssistant()
     private val findPhone = FakeFindPhone()
+    private val deviceAdmin = FakeDeviceAdmin()
     private val connector = FakePushConnector()
 
     /** Statuses to answer the next `update_sensor_states` calls with, instead of the model's answer. */
@@ -79,7 +82,7 @@ class HomeAssistantReporterTest {
         telemetry = DeviceStateReader(context, audio),
         status = status,
         dispatchers = TestDispatchers(StandardTestDispatcher(testScheduler)),
-        commandRouter = CommandRouter(settings, audio, findPhone),
+        commandRouter = CommandRouter(settings, audio, findPhone, deviceAdmin),
         context = context,
         appScope = backgroundScope,
     ).also { r ->
@@ -618,6 +621,47 @@ class HomeAssistantReporterTest {
 
         assertEquals(0, findPhone.locateCount)
         assertTrue(device().locations.isEmpty())
+    }
+
+    @Test
+    fun `a lock push locks the phone and reports nothing when it worked`() = runTest {
+        val connection = listening(CONTROL_LOCK_PHONE)
+
+        connection.say(FakePushConnection.push("lock_phone"))
+        settle()
+
+        assertEquals(1, deviceAdmin.lockCount)
+        assertTrue(device().events.isEmpty())
+    }
+
+    @Test
+    fun `a lock push without device admin fires an event saying so`() = runTest {
+        deviceAdmin.granted = false
+        val connection = listening(CONTROL_LOCK_PHONE)
+
+        connection.say(FakePushConnection.push("lock_phone"))
+        settle()
+
+        val event = device().events.single()
+        assertEquals("satellite_lock_failed", event.getString("event_type"))
+        assertEquals("not_admin", event.getJSONObject("event_data").getString("reason"))
+    }
+
+    @Test
+    fun `a lock push is ignored while that control is off`() = runTest {
+        val connection = listening(CONTROL_FIND_PHONE, CONTROL_LOCATE)
+
+        connection.say(FakePushConnection.push("lock_phone"))
+        settle()
+
+        assertEquals(0, deviceAdmin.lockCount)
+    }
+
+    @Test
+    fun `the lock control alone is enough to open the push channel`() = runTest {
+        listening(CONTROL_LOCK_PHONE)
+
+        assertEquals(1, connector.connections.size)
     }
 
     @Test

@@ -112,6 +112,13 @@ and sends it to your Home Assistant (over MQTT, where it is retained on your
 broker until you turn the control off, or through the Home Assistant API). It
 never reads or sends location on its own schedule, and the position is not stored
 on the phone.
+On Android there is an optional anti-theft switch, "Device admin", off by default
+and confirmed on Android's own screen. While it is on, Android will not let the app
+be uninstalled until you switch it off, the app can lock the screen when Home
+Assistant asks (if you enabled "Lock phone"), and it tells your Home Assistant, over
+your chosen transport, each time a wrong PIN, pattern or password is entered, with
+the number of wrong tries and the time. It cannot see what was typed, and it does
+not ask for the ability to wipe the phone or change its password.
 
 The desktop web interface is served by the app and listens on your own computer
 by default. The separate JSON endpoint is off by default. Changing the listening

@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,12 +22,14 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -37,7 +40,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.aaronburt.satellite.feature.settings.notifications.NotificationAccess
 
 private data class RuntimePermission(
@@ -95,8 +100,13 @@ private fun runtimePermissions(): List<RuntimePermission> = buildList {
 }.filter { Build.VERSION.SDK_INT in it.minSdk..it.maxSdk }
 
 @Composable
-fun PermissionsScreen(modifier: Modifier = Modifier) {
+fun PermissionsScreen(modifier: Modifier = Modifier, deviceAdmin: DeviceAdminViewModel = hiltViewModel()) {
     val context = LocalContext.current
+    val deviceAdminActive by deviceAdmin.active.collectAsStateWithLifecycle()
+    val enableDeviceAdmin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        deviceAdmin.refresh()
+    }
+    val deviceAdminExplanation = stringResource(R.string.device_admin_explanation)
     val permissions = remember { runtimePermissions() }
     var granted by remember {
         mutableStateOf(permissions.associate { it.permission to context.isGranted(it.permission) })
@@ -112,6 +122,7 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
         granted = permissions.associate { it.permission to context.isGranted(it.permission) }
         notificationAccess = NotificationAccess.isGranted(context)
         doNotDisturbAccess = DoNotDisturbAccess.isGranted(context)
+        deviceAdmin.refresh()
         onPauseOrDispose { }
     }
 
@@ -192,6 +203,22 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
                     onOpen = {
                         if (!DoNotDisturbAccess.openSettings(context)) {
                             Toast.makeText(context, R.string.dnd_access_unavailable, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                DeviceAdminRow(
+                    active = deviceAdminActive,
+                    onChange = { wanted ->
+                        if (!wanted) {
+                            deviceAdmin.disable()
+                        } else {
+                            val launched = runCatching {
+                                enableDeviceAdmin.launch(deviceAdmin.enableIntent(deviceAdminExplanation))
+                            }.isSuccess
+                            if (!launched) {
+                                Toast.makeText(context, R.string.device_admin_unavailable, Toast.LENGTH_LONG).show()
+                            }
                         }
                     },
                 )
@@ -339,6 +366,42 @@ private fun DoNotDisturbAccessRow(granted: Boolean, onOpen: () -> Unit) {
         }
         Button(onClick = onOpen, modifier = Modifier.testTag("permissions_dnd_access")) {
             Text(stringResource(R.string.dnd_access_open))
+        }
+    }
+}
+
+/** Device admin: what it does, and the switch. Switching on opens the system's own confirmation screen. */
+@Composable
+private fun DeviceAdminRow(active: Boolean, onChange: (Boolean) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column {
+            Text(stringResource(R.string.device_admin_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.device_admin_rationale),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.device_admin_switch),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Switch(
+                checked = active,
+                onCheckedChange = onChange,
+                modifier = Modifier.testTag("permissions_device_admin"),
+            )
         }
     }
 }

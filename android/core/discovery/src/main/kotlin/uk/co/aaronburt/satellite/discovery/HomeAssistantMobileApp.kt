@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import uk.co.aaronburt.satellite.model.LocationFix
+import uk.co.aaronburt.satellite.model.UnlockFailure
 
 /**
  * The payloads and replies of Home Assistant's mobile app integration, the "Native
@@ -91,16 +92,35 @@ object HomeAssistantMobileApp {
     const val LOCATE_FAILED_EVENT = "satellite_locate_failed"
 
     /** Fires [LOCATE_FAILED_EVENT]; [reason] is the `locate_result` value (`permission_denied`, …). */
-    fun locateFailedEventBody(info: DeviceInfo, reason: String): String = webhook(
+    fun locateFailedEventBody(info: DeviceInfo, reason: String): String =
+        fireEvent(LOCATE_FAILED_EVENT, info) { put("reason", reason) }
+
+    /** The `event_type` fired when "Lock phone" was pressed but could not lock the phone. */
+    const val LOCK_FAILED_EVENT = "satellite_lock_failed"
+
+    /** Fires [LOCK_FAILED_EVENT]; [reason] is the `lock_result` value (`not_admin`). */
+    fun lockFailedEventBody(info: DeviceInfo, reason: String): String =
+        fireEvent(LOCK_FAILED_EVENT, info) { put("reason", reason) }
+
+    /** The `event_type` fired for each wrong unlock attempt on the phone, so an automation can raise the alarm. */
+    const val UNLOCK_FAILED_EVENT = "satellite_unlock_failed"
+
+    /** Fires [UNLOCK_FAILED_EVENT] with how many wrong attempts there have been and when this one happened. */
+    fun unlockFailedEventBody(info: DeviceInfo, failure: UnlockFailure): String = fireEvent(UNLOCK_FAILED_EVENT, info) {
+        put("failed_attempts", failure.failedAttempts)
+        put("timestamp", failure.timestampMillis)
+    }
+
+    private fun fireEvent(eventType: String, info: DeviceInfo, data: JSONObject.() -> Unit): String = webhook(
         "fire_event",
         JSONObject().apply {
-            put("event_type", LOCATE_FAILED_EVENT)
+            put("event_type", eventType)
             put(
                 "event_data",
                 JSONObject().apply {
                     put("device_id", info.deviceId)
                     put("device_name", info.deviceName)
-                    put("reason", reason)
+                    data()
                 },
             )
         },

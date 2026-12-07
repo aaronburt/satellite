@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only two things device admin is used for. Wiping the phone, resetting its password, changing
+     password rules and everything else Android lets an admin ask for are deliberately not requested. -->
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <!-- Lock the screen on request ("Lock phone" in Home Assistant). -->
+        <force-lock />
+        <!-- Hear about wrong PIN, pattern and password attempts, to tell Home Assistant. -->
+        <watch-login />
+    </uses-policies>
+</device-admin>

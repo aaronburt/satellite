@@ -151,5 +151,10 @@
     <string name="permission_dnd_access_rationale">Lets Find my phone switch Do Not Disturb off while the phone rings, so total silence cannot mute the alarm. Do Not Disturb goes back to how it was when the ringing stops. Optional: without it the alarm still rings at full volume unless Do Not Disturb is blocking alarms.</string>
     <string name="dnd_access_open">Open Do Not Disturb access settings</string>
     <string name="dnd_access_unavailable">This phone has no Do Not Disturb access screen. Look under Settings, Notifications.</string>
+    <string name="device_admin_title">Device admin (anti-theft)</string>
+    <string name="device_admin_rationale">While this is on, Android will not let Satellite be uninstalled until you switch it off here or in Settings, so a thief cannot simply remove it. It also lets Home Assistant lock the screen (the Lock phone control) and tells Home Assistant about wrong PIN, pattern or password attempts. Satellite asks only for locking and watching unlock attempts: it cannot wipe the phone, change your PIN or see what was typed. Off by default.</string>
+    <string name="device_admin_switch">Device admin</string>
+    <string name="device_admin_explanation">Satellite can only lock the screen and notice wrong unlock attempts. It cannot erase anything.</string>
+    <string name="device_admin_unavailable">This phone has no screen for activating device admin.</string>
     <string name="settings_special_access">Special access</string>
 </resources>

@@ -51,6 +51,7 @@ Everything below needs no runtime permission and works on API 26+.
 | Refresh discovery | MQTT command `cmd/refresh` | `button` (controllable) | also adds the `refresh_result` sensor |
 | Find my phone | MQTT command `cmd/ring`, or a pushed `ring_phone` message | `switch` (controllable) | rings on the alarm stream until stopped |
 | Locate phone | MQTT command `cmd/locate`, or a pushed `request_location_update` message | `button` (controllable) | also adds the `location` tracker and `locate_result` sensor; location is read only on request |
+| Lock phone | MQTT command `cmd/lock`, or a pushed `lock_phone` message | `button` (controllable) | locks the screen; needs the Device admin switch on; also adds the `lock_result` sensor |
 | Media volume | `AudioManager.getStreamVolume` | `number` (controllable) | also per stream |
 | Headphones connected | `AudioManager.isWiredHeadsetOn` / device callback | `binary_sensor` | |
 | Microphone muted | `AudioManager.isMicrophoneMute` | `binary_sensor` | |

@@ -35,7 +35,13 @@ connection supports mutual TLS (a client certificate and a private CA).
    Assistant transport. Locating needs precise and "all the time" location, and
    Do Not Disturb access lets the alarm override Do Not Disturb. See
    [Find my phone](../docs/mqtt-and-webhooks.md#find-my-phone-android).
-7. Optional: forward notifications from apps you pick, under Settings >
+7. Optional: **Device admin** (anti-theft), a switch on the Permissions tab. While it is
+   on, Android will not uninstall Satellite until you switch it off, *Lock phone* in
+   Entities can lock the screen from Home Assistant, and wrong unlock attempts are
+   reported to Home Assistant. Off by default; it only asks to lock the screen and
+   watch unlock attempts, never to wipe the phone. See
+   [Device admin](../docs/mqtt-and-webhooks.md#device-admin-anti-theft-android).
+8. Optional: forward notifications from apps you pick, under Settings >
    Notification forwarding. It needs Notification access, which the Permissions tab
    links to, and is off until you turn it on. See
    [Notification forwarding](../docs/mqtt-and-webhooks.md#notification-forwarding-android).

@@ -79,6 +79,15 @@ class CommandParserTest {
     }
 
     @Test
+    fun `parses a lock press and nothing else`() {
+        assertEquals(SatelliteCommand.LockNow, CommandParser.parse(topics.command("lock"), "PRESS", topics))
+        assertEquals(SatelliteCommand.LockNow, CommandParser.parse(topics.command("lock"), "press", topics))
+        assertNull(CommandParser.parse(topics.command("lock"), "ON", topics))
+        assertNull(CommandParser.parse(topics.command("lock"), "", topics))
+        assertNull("not a prefix match", CommandParser.parse(topics.command("lockdown"), "PRESS", topics))
+    }
+
+    @Test
     fun `parses a locate press and nothing else`() {
         assertEquals(SatelliteCommand.Locate, CommandParser.parse(topics.command("locate"), "PRESS", topics))
         assertEquals(SatelliteCommand.Locate, CommandParser.parse(topics.command("locate"), "press", topics))

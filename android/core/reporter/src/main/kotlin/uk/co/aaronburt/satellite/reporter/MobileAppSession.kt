@@ -13,14 +13,17 @@ import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.LocateFailure
 import uk.co.aaronburt.satellite.model.LocationFix
+import uk.co.aaronburt.satellite.model.LockResult
 import uk.co.aaronburt.satellite.model.NotificationEvent
 import uk.co.aaronburt.satellite.model.TlsSettings
+import uk.co.aaronburt.satellite.model.UnlockFailure
 
 /**
  * Keeps this phone registered with Home Assistant's mobile app integration and delivers readings
  * to it. Owns the registration: it creates it on first use, reuses the saved one, and makes a new
  * one when Home Assistant says it is gone or the instance URL changed.
  */
+@Suppress("TooManyFunctions") // one delivery per kind of message this phone sends
 internal class MobileAppSession(
     private val settingsRepository: SettingsRepository,
     private val client: MobileAppClient,
@@ -58,6 +61,16 @@ internal class MobileAppSession(
     suspend fun deliver(settings: HomeAssistantSettings, failure: LocateFailure): PostResult? =
         deliverWith(settings) { registration, tls ->
             client.sendLocateFailure(registration, deviceInfo(), failure, tls)
+        }
+
+    /** Reports that a lock request could not lock the phone. Returns why it failed, or `null`. */
+    suspend fun deliver(settings: HomeAssistantSettings, lock: LockResult): PostResult? =
+        deliverWith(settings) { registration, tls -> client.sendLockFailure(registration, deviceInfo(), lock, tls) }
+
+    /** Reports a wrong unlock attempt. Returns why it failed, or `null`. */
+    suspend fun deliver(settings: HomeAssistantSettings, failure: UnlockFailure): PostResult? =
+        deliverWith(settings) { registration, tls ->
+            client.sendUnlockFailure(registration, deviceInfo(), failure, tls)
         }
 
     /**
