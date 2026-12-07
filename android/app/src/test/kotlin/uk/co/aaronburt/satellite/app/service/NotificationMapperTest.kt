@@ -231,6 +231,14 @@ class NotificationMapperTest {
     }
 
     @Test
+    fun `a chat notification keeps its title and text`() {
+        val event = posted(chat(messages = listOf("Hello" to null)))
+
+        assertEquals("Anna", event.title)
+        assertEquals("Hello", event.text)
+    }
+
+    @Test
     fun `a message with no named author falls back to the notification title`() {
         val message = posted(chat(messages = listOf("Hello" to null))).message!!
 

@@ -1,6 +1,7 @@
 package uk.co.aaronburt.satellite.app.service
 
 import android.app.Notification
+import android.os.Build
 
 /**
  * Finds the "Reply" button a chat app puts on its message notifications.
@@ -20,7 +21,12 @@ internal object ReplyAction {
         val candidates = notification.actions.orEmpty().filter { action ->
             action.actionIntent != null && action.remoteInputs.orEmpty().any { it.allowFreeFormInput }
         }
-        return candidates.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY }
-            ?: candidates.firstOrNull()
+        // Semantic actions exist from Android 9; before that the first action that takes text is the best guess.
+        val marked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            candidates.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY }
+        } else {
+            null
+        }
+        return marked ?: candidates.firstOrNull()
     }
 }
