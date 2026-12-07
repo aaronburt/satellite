@@ -30,6 +30,7 @@ dependencies {
     api(project(":core:datastore"))
     api(project(":core:mqtt"))
     api(project(":core:tls"))
+    api(project(":core:calllog"))
     api(project(":core:findphone"))
     api(project(":core:deviceadmin"))
 

@@ -23,6 +23,8 @@
          binds SatelliteDeviceAdminReceiver below (BIND_DEVICE_ADMIN guards that receiver).
          ACCESS_NOTIFICATION_POLICY        - declared by :core:findphone: lets "Find my phone"
                                              lift Do Not Disturb while it rings (user-granted)
+         READ_CALL_LOG                     - declared by :core:calllog: reports calls and counts missed
+                                             ones, once the user switches "Report calls" on
          Notification forwarding needs no manifest permission: the user grants "Notification
          access" in system settings, which binds SatelliteNotificationListener below. Listing
          the apps to choose from uses <queries> (launchable apps only) instead of

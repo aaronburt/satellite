@@ -45,6 +45,7 @@ class FakeSettingsRepository(
     val reportingState = MutableStateFlow(reportingEnabled)
     val controlsState = MutableStateFlow(enabledControls)
     val notificationsState = MutableStateFlow(notifications)
+    val callLogCursorState = MutableStateFlow<Long?>(null)
     val updateModeState = MutableStateFlow(updateMode)
     val updateIntervalState = MutableStateFlow(updateInterval)
     val themeState = MutableStateFlow(theme)
@@ -59,6 +60,7 @@ class FakeSettingsRepository(
     override val reportingEnabled: Flow<Boolean> = reportingState
     override val enabledControls: Flow<Set<String>> = controlsState
     override val notificationSettings: Flow<NotificationSettings> = notificationsState
+    override val callLogCursor: Flow<Long?> = callLogCursorState
     override val updateMode: Flow<UpdateMode> = updateModeState
     override val updateInterval: Flow<UpdateInterval> = updateIntervalState
     override val themePreference: Flow<ThemePreference> = themeState
@@ -108,6 +110,10 @@ class FakeSettingsRepository(
 
     override suspend fun saveNotificationApps(packages: Set<String>) {
         notificationsState.update { it.copy(packages = packages) }
+    }
+
+    override suspend fun saveCallLogCursor(id: Long?) {
+        callLogCursorState.value = id
     }
 
     override suspend fun saveUpdateMode(mode: UpdateMode) {

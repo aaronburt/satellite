@@ -157,4 +157,9 @@
     <string name="device_admin_explanation">Satellite can only lock the screen and notice wrong unlock attempts. It cannot erase anything.</string>
     <string name="device_admin_unavailable">This phone has no screen for activating device admin.</string>
     <string name="settings_special_access">Special access</string>
+    <string name="settings_calls">Calls</string>
+    <string name="call_log_title">Call log</string>
+    <string name="call_log_rationale">Tells Home Assistant when a call ends: who, whether it was answered or missed, and how long it lasted. It also adds a Missed calls sensor and a Last call sensor. Numbers and contact names go in the call event, not in the sensors. Needs the call log permission, and reads nothing while it is off. Off by default.</string>
+    <string name="call_log_switch">Report calls</string>
+    <string name="call_log_denied">Without the call log permission Satellite cannot report calls. Allow it in the phone\'s app settings to try again.</string>
 </resources>

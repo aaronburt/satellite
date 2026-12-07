@@ -9,6 +9,7 @@ import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp
 import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
+import uk.co.aaronburt.satellite.model.CallEvent
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.LocateFailure
@@ -72,6 +73,10 @@ internal class MobileAppSession(
         deliverWith(settings) { registration, tls ->
             client.sendUnlockFailure(registration, deviceInfo(), failure, tls)
         }
+
+    /** Reports a call. Returns why it failed, or `null`. */
+    suspend fun deliver(settings: HomeAssistantSettings, call: CallEvent): PostResult? =
+        deliverWith(settings) { registration, tls -> client.sendCall(registration, deviceInfo(), call, tls) }
 
     /**
      * Runs [send] against this phone's registration, creating it first if there is none, and creating

@@ -6,6 +6,7 @@ import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.Reading
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.UpdateOutcome
 import uk.co.aaronburt.satellite.discovery.HomeAssistantNotifications
 import uk.co.aaronburt.satellite.discovery.HomeAssistantStateBuilder
+import uk.co.aaronburt.satellite.model.CallEvent
 import uk.co.aaronburt.satellite.model.HomeAssistantRegistration
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
 import uk.co.aaronburt.satellite.model.LocateFailure
@@ -201,6 +202,14 @@ internal class MobileAppClient(private val poster: JsonPoster) {
         failure: UnlockFailure,
         tls: TlsSettings
     ): SyncResult = syncResult(hook(registration, HomeAssistantMobileApp.unlockFailedEventBody(device, failure), tls))
+
+    /** Fires the event for a call. */
+    suspend fun sendCall(
+        registration: HomeAssistantRegistration,
+        device: DeviceInfo,
+        call: CallEvent,
+        tls: TlsSettings
+    ): SyncResult = syncResult(hook(registration, HomeAssistantMobileApp.callEventBody(device, call), tls))
 
     private fun syncResult(result: PostResult): SyncResult = when {
         result.code == HTTP_NOT_FOUND || result.code == HTTP_GONE -> SyncResult.RegistrationGone

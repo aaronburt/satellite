@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import uk.co.aaronburt.satellite.calllog.CallLogStates
+import uk.co.aaronburt.satellite.calllog.NoCallLogStates
 import uk.co.aaronburt.satellite.common.coroutines.ApplicationScope
 import uk.co.aaronburt.satellite.datastore.SettingsRepository
 import uk.co.aaronburt.satellite.discovery.DiscoveryPayloadBuilder
@@ -53,7 +55,8 @@ class SatelliteReporter @Inject constructor(
     private val status: ReporterStatus,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val appScope: CoroutineScope,
-    private val updateStates: UpdateStatesSource = NoUpdateStates
+    private val updateStates: UpdateStatesSource = NoUpdateStates,
+    private val callStates: CallLogStates = NoCallLogStates
 ) {
 
     private var observerJob: Job? = null
@@ -62,6 +65,7 @@ class SatelliteReporter @Inject constructor(
     private var controlsJob: Job? = null
     private var updateJob: Job? = null
     private var ringJob: Job? = null
+    private var callJob: Job? = null
 
     /** Held while a Home Assistant refresh request runs, so repeats cannot pile up. */
     private val refreshGate = Mutex()
@@ -116,6 +120,13 @@ class SatelliteReporter @Inject constructor(
             }
         }
 
+        // A call that just ended moves the missed-call count and the last-call sensor; say so straight away.
+        callJob = appScope.launch {
+            callStates.changes.collect {
+                if (client.connectionState.value is ConnectionState.Connected) publishStates()
+            }
+        }
+
         controlsJob = appScope.launch {
             var previous: Set<String>? = null
             settingsRepository.enabledControls.collect { enabled ->
@@ -152,6 +163,8 @@ class SatelliteReporter @Inject constructor(
         updateJob = null
         ringJob?.cancel()
         ringJob = null
+        callJob?.cancel()
+        callJob = null
         observerJob?.cancel()
         observerJob = null
         periodicJob?.cancel()
@@ -339,7 +352,7 @@ class SatelliteReporter @Inject constructor(
     private suspend fun publishStates(): Boolean {
         val topics = Topics(settingsRepository.deviceId())
         val activeKeys = EntityCatalog.activeKeys(settingsRepository.enabledControls.first())
-        val states = runCatching { telemetry.read() + updateStates.read() + ringingState() }
+        val states = runCatching { telemetry.read() + updateStates.read() + callStates.read() + ringingState() }
             .getOrDefault(emptyMap())
             .filterKeys { it in activeKeys }
         if (states.isEmpty()) return false

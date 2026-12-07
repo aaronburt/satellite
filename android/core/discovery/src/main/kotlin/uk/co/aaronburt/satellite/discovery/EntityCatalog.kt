@@ -1,5 +1,7 @@
 package uk.co.aaronburt.satellite.discovery
 
+import uk.co.aaronburt.satellite.model.CallLogSummary
+import uk.co.aaronburt.satellite.model.CallType
 import uk.co.aaronburt.satellite.model.LocateResult
 import uk.co.aaronburt.satellite.model.LockResult
 
@@ -16,6 +18,13 @@ object EntityCatalog {
     const val CONTROL_FIND_PHONE = "find_phone"
     const val CONTROL_LOCATE = "locate_phone"
     const val CONTROL_LOCK_PHONE = "lock_phone"
+
+    /**
+     * Not an entity: the opt-in for reporting phone calls. It is stored with the controls (so it follows
+     * the same rules: off by default, and its sensors appear and disappear with it) and switched on from
+     * the Permissions tab, where the call log permission is asked for.
+     */
+    const val FEATURE_CALL_LOG = "call_log"
 
     /** Key of the sensor that reports how the last refresh request went. */
     const val REFRESH_RESULT = "refresh_result"
@@ -258,6 +267,25 @@ object EntityCatalog {
             icon = "mdi:lock-question",
             options = LockResult.wireValues,
             requires = CONTROL_LOCK_PHONE,
+        ),
+        EntitySpec(
+            key = CallLogSummary.KEY_MISSED_CALLS,
+            platform = "sensor",
+            name = "Missed calls",
+            icon = "mdi:phone-missed",
+            entityCategory = null,
+            stateClass = "measurement",
+            requires = FEATURE_CALL_LOG,
+        ),
+        EntitySpec(
+            key = CallLogSummary.KEY_LAST_CALL,
+            platform = "sensor",
+            name = "Last call",
+            deviceClass = "enum",
+            icon = "mdi:phone-log",
+            entityCategory = null,
+            options = CallType.wireValues + CallLogSummary.NONE,
+            requires = FEATURE_CALL_LOG,
         ),
     )
 

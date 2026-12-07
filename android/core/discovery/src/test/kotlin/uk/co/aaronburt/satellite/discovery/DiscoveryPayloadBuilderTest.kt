@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uk.co.aaronburt.satellite.model.CallLogSummary
+import uk.co.aaronburt.satellite.model.CallType
 import uk.co.aaronburt.satellite.model.LocateResult
 import uk.co.aaronburt.satellite.model.LockResult
 
@@ -290,6 +292,53 @@ class DiscoveryPayloadBuilderTest {
         val options = List(sensor.getJSONArray("options").length()) { sensor.getJSONArray("options").getString(it) }
         assertEquals(LockResult.wireValues, options)
         assertFalse(componentsWith(EntityCatalog.CONTROL_LOCATE).has(EntityCatalog.LOCK_RESULT))
+    }
+
+    @Test
+    fun `the call log sensors are not exposed until the user switches call reporting on`() {
+        listOf(CallLogSummary.KEY_MISSED_CALLS, CallLogSummary.KEY_LAST_CALL).forEach {
+            assertFalse("$it must be opt-in", json.getJSONObject("components").has(it))
+        }
+        assertFalse(
+            "the switch itself is not an entity",
+            componentsWith(EntityCatalog.FEATURE_CALL_LOG).has("call_log")
+        )
+    }
+
+    @Test
+    fun `switching call reporting on brings the missed count and the last call sensors`() {
+        val components = componentsWith(EntityCatalog.FEATURE_CALL_LOG)
+
+        val missed = components.getJSONObject(CallLogSummary.KEY_MISSED_CALLS)
+        assertEquals("sensor", missed.getString("platform"))
+        assertEquals("abcd1234_missed_calls", missed.getString("unique_id"))
+        assertEquals("satellite/abcd1234/state/missed_calls", missed.getString("state_topic"))
+        assertFalse("a count has no unit", missed.has("unit_of_measurement"))
+
+        val last = components.getJSONObject(CallLogSummary.KEY_LAST_CALL)
+        assertEquals("enum", last.getString("device_class"))
+        val options = List(last.getJSONArray("options").length()) { last.getJSONArray("options").getString(it) }
+        assertEquals(CallType.wireValues + CallLogSummary.NONE, options)
+    }
+
+    @Test
+    fun `call sensors follow the call switch only, not a control`() {
+        val others = componentsWith(EntityCatalog.CONTROL_FIND_PHONE, EntityCatalog.CONTROL_LOCK_PHONE)
+
+        assertFalse(others.has(CallLogSummary.KEY_MISSED_CALLS))
+        assertFalse(others.has(CallLogSummary.KEY_LAST_CALL))
+    }
+
+    @Test
+    fun `the call log sensors are reported to the mobile app integration like any other sensor`() {
+        val keys = EntityCatalog.activeKeys(setOf(EntityCatalog.FEATURE_CALL_LOG))
+        val reported = HomeAssistantMobileApp.readings(
+            EntityCatalog.all.filter { EntityCatalog.isExposed(it, setOf(EntityCatalog.FEATURE_CALL_LOG)) },
+            CallLogSummary(2, CallType.MISSED).states(),
+        ).map { it.spec.key }
+
+        assertEquals(setOf("missed_calls", "last_call"), reported.toSet())
+        assertTrue(keys.containsAll(reported))
     }
 
     @Test
