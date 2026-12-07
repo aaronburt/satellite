@@ -11,14 +11,23 @@ internal interface PushConnection {
     /** The text frames Home Assistant sends. Closes when the connection ends, for any reason. */
     val incoming: ReceiveChannel<String>
 
+    /** Why the connection ended, if it did and the socket said (a refused address, a closing code), for messages. */
+    val failure: String? get() = null
+
     /** False if the frame could not be queued, because the connection is closing or closed. */
     fun send(text: String): Boolean
 
     fun close()
 }
 
+/** Why [PushConnector.connect] gave up before opening anything. */
+internal enum class ConnectRefusal { ADDRESS, CERTIFICATE }
+
 /** Opens websockets. Faked in tests; [OkHttpPushConnector] is the real one. */
 internal interface PushConnector {
+    /** Why the last [connect] returned `null`: an unusable address, or a client certificate that could not be read. */
+    val lastRefusal: ConnectRefusal? get() = null
+
     /** `null` if no connection can be made at all (a malformed address, an unusable certificate). */
     fun connect(url: String, tls: TlsSettings): PushConnection?
 }

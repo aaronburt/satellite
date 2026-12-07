@@ -97,6 +97,9 @@ class HomeAssistantControlButtonsTest {
         entries: String = reply(3, "[]")
     ) = listOf(FakePushConnection.AUTH_REQUIRED, FakePushConnection.AUTH_OK, devices, servicesReply, entries)
 
+    /** Home Assistant drops the connection once it has said its piece, and the socket may say why. */
+    private class HangUp(val reason: String? = null)
+
     private class Scenario(val connector: FakePushConnector, val buttons: HomeAssistantControlButtons) {
         val connection get() = connector.connections.single()
     }
@@ -105,16 +108,20 @@ class HomeAssistantControlButtonsTest {
         server: MtlsTestServer?,
         frames: List<String>,
         controls: Set<String> = setOf(EntityCatalog.CONTROL_FIND_PHONE, EntityCatalog.CONTROL_LOCATE),
-        hangUp: Boolean = false,
+        hangsUp: HangUp? = null,
         settings: HomeAssistantSettings? = server?.let { HomeAssistantSettings("https://localhost:${it.port}", "llat") }
     ): Scenario {
         val repository = FakeSettingsRepository(homeAssistant = settings, tls = mtls, enabledControls = controls)
         val connector = object : PushConnector {
             val inner = FakePushConnector()
+            override val lastRefusal get() = inner.lastRefusal
             override fun connect(url: String, tls: TlsSettings): PushConnection? =
                 inner.connect(url, tls)?.also { connection ->
                     frames.forEach { (connection as FakePushConnection).say(it) }
-                    if (hangUp) (connection as FakePushConnection).hangUp()
+                    hangsUp?.let {
+                        (connection as FakePushConnection).failure = it.reason
+                        connection.hangUp()
+                    }
                 }
         }
         val dispatchers = TestDispatchers(Dispatchers.IO)
@@ -274,20 +281,74 @@ class HomeAssistantControlButtonsTest {
         assertTrue(flow.calls.isEmpty())
     }
 
+    private fun unreachable(result: ControlButtonsResult) =
+        (result as ControlButtonsResult.Unreachable).detail.orEmpty()
+
     @Test
-    fun `a connection that cannot be made is unreachable`() {
+    fun `a connection that cannot be made says where it tried`() {
         val scenario = scenario(serve(FakeConfigFlow()), script())
         scenario.connector.available = false
 
-        assertEquals(ControlButtonsResult.Unreachable, add(scenario))
+        val detail = unreachable(add(scenario))
+
+        assertTrue(detail, detail.startsWith("couldn't open a connection to wss://localhost:"))
     }
 
     @Test
-    fun `a connection that drops mid-conversation is unreachable`() {
-        val frames = listOf(FakePushConnection.AUTH_REQUIRED, FakePushConnection.AUTH_OK)
-        val scenario = scenario(serve(FakeConfigFlow()), frames, hangUp = true)
+    fun `a client certificate that cannot be read is reported as that, not as unreachable`() {
+        val scenario = scenario(serve(FakeConfigFlow()), script())
+        scenario.connector.available = false
+        scenario.connector.lastRefusal = ConnectRefusal.CERTIFICATE
 
-        assertEquals(ControlButtonsResult.Unreachable, add(scenario))
+        assertEquals(ControlButtonsResult.CertificateUnavailable, add(scenario))
+    }
+
+    @Test
+    fun `the connection is made off the calling thread, since the system key store refuses the main thread`() {
+        val scenario = scenario(serve(FakeConfigFlow()), script())
+
+        add(scenario)
+
+        val caller = Thread.currentThread()
+        assertTrue(scenario.connector.threads.isNotEmpty())
+        assertTrue(scenario.connector.threads.none { it === caller })
+    }
+
+    @Test
+    fun `a connection that drops says when, and why if the socket said`() {
+        val frames = listOf(FakePushConnection.AUTH_REQUIRED, FakePushConnection.AUTH_OK)
+        val scenario = scenario(serve(FakeConfigFlow()), frames, hangsUp = HangUp("SSLHandshakeException: no"))
+
+        assertEquals(
+            "the connection ended while asking for the device list: SSLHandshakeException: no",
+            unreachable(add(scenario)),
+        )
+    }
+
+    @Test
+    fun `a connection that drops before signing in says so`() {
+        val scenario = scenario(serve(FakeConfigFlow()), listOf(FakePushConnection.AUTH_REQUIRED), hangsUp = HangUp())
+
+        assertEquals("the connection ended while signing in", unreachable(add(scenario)))
+    }
+
+    @Test
+    fun `any other refusal from Home Assistant says which question and why`() {
+        val scenario = scenario(serve(FakeConfigFlow()), script(servicesReply = error(2, "not_found")))
+
+        assertEquals(
+            ControlButtonsResult.Refused("asking for the service list: not_found"),
+            add(scenario),
+        )
+    }
+
+    @Test
+    fun `a config flow that answers with an error says the status`() {
+        val flow = FakeConfigFlow(refuseWith = 500)
+
+        val result = add(scenario(serve(flow), script()))
+
+        assertEquals(ControlButtonsResult.Failed(created = 0, detail = "HTTP 500"), result)
     }
 
     @Test
@@ -296,7 +357,9 @@ class HomeAssistantControlButtonsTest {
 
         val result = add(scenario(serve(flow), script()))
 
-        assertEquals(ControlButtonsResult.Failed(created = 0), result)
+        val failed = result as ControlButtonsResult.Failed
+        assertEquals(0, failed.created)
+        assertTrue(failed.detail, failed.detail!!.startsWith("HTTP 200"))
         assertEquals(1, flow.deletes)
         assertTrue(flow.created.isEmpty())
     }

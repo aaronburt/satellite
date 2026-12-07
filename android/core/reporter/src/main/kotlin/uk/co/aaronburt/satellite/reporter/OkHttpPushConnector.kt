@@ -3,6 +3,7 @@ package uk.co.aaronburt.satellite.reporter
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import okhttp3.OkHttpClient
@@ -22,12 +23,22 @@ import uk.co.aaronburt.satellite.tls.TlsImportException
  */
 internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKeys.Unavailable) : PushConnector {
 
+    @Volatile
+    override var lastRefusal: ConnectRefusal? = null
+        private set
+
+    private fun refuse(reason: ConnectRefusal): PushConnection? {
+        lastRefusal = reason
+        return null
+    }
+
     @Suppress("ReturnCount", "SwallowedException")
     override fun connect(url: String, tls: TlsSettings): PushConnection? {
+        lastRefusal = null
         val request = try {
             Request.Builder().url(url).build()
         } catch (e: IllegalArgumentException) {
-            return null // malformed address
+            return refuse(ConnectRefusal.ADDRESS) // malformed address
         }
         val client = try {
             OkHttpClient.Builder()
@@ -38,14 +49,15 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
                 }
                 .build()
         } catch (e: TlsImportException) {
-            return null // the stored certificate no longer opens
+            return refuse(ConnectRefusal.CERTIFICATE) // the stored certificate no longer opens
         } catch (e: GeneralSecurityException) {
-            return null
+            return refuse(ConnectRefusal.CERTIFICATE)
         } catch (e: IOException) {
-            return null
+            return refuse(ConnectRefusal.CERTIFICATE)
         }
 
         val incoming = Channel<String>(Channel.UNLIMITED)
+        val ended = AtomicReference<String?>(null)
         val socket = client.newWebSocket(
             request,
             object : WebSocketListener() {
@@ -54,6 +66,7 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
                 }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    ended.compareAndSet(null, "closed by Home Assistant (code $code ${reason.trim()})".trim())
                     webSocket.close(code, reason)
                     incoming.close()
                 }
@@ -63,6 +76,11 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    val status = response?.let { " (HTTP ${it.code})" }.orEmpty()
+                    ended.compareAndSet(
+                        null,
+                        "${t.javaClass.simpleName}: ${t.message.orEmpty().take(MAX_DETAIL)}$status"
+                    )
                     incoming.close()
                 }
             },
@@ -70,6 +88,8 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
 
         return object : PushConnection {
             override val incoming: ReceiveChannel<String> = incoming
+
+            override val failure: String? get() = ended.get()
 
             override fun send(text: String): Boolean = socket.send(text)
 
@@ -86,5 +106,6 @@ internal class OkHttpPushConnector(private val systemKeys: SystemKeys = SystemKe
         const val PING_SECONDS = 30L
         const val CONNECT_TIMEOUT_SECONDS = 15L
         const val NORMAL_CLOSURE = 1000
+        const val MAX_DETAIL = 120
     }
 }
