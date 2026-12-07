@@ -24,7 +24,7 @@ Performance graphs are included in Sensors. See [Web UI monitoring and privacy](
 
 ## Features
 
-- **Telemetry:** CPU, GPU (Core Load, VRAM, Temperature, Power), RAM, Disk, Network, Battery, Uptime, Local IP, Wi-Fi SSID & Signal Strength.
+- **Telemetry:** CPU, GPU (Core Load, VRAM, Temperature, Power), RAM, Disk, Network, Battery, Last boot, Local IP, Wi-Fi SSID & Signal Strength. Each drive reports used percentage and free gigabytes.
 - **Sensors:** Workstation Lock, User Presence/Idle, Microphone Active, Webcam Active, Display Power State, Audio Output Device, Fullscreen/Gaming, System Dark/Light Theme, Pending Reboot.
 - **Screen Thumbnail (Windows, opt-in):** a tiny picture of the main screen (200px by default, adjustable from 64 to 400px), taken with each telemetry update (every 5 seconds by default), shown in Home Assistant as an image entity. Off by default; see [Screen thumbnail](#screen-thumbnail).
 - **Media Tracking:** Now Playing track title, artist, and app via Windows Media Transport Controls or Linux MPRIS D-Bus.

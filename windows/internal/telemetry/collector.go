@@ -3,6 +3,7 @@ package telemetry
 import (
 	"math"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ type Collector struct {
 	lastTx       uint64
 	lastNetTime  time.Time
 	lastSnapshot Snapshot
+	lastBoot     time.Time
 	now          func() time.Time
 	readRGB      func(bool) *icue.State
 }
@@ -122,6 +124,10 @@ func (c *Collector) Collect(expose config.ExposeConfig) Snapshot {
 	if expose.Uptime {
 		uptime := GetSystemUptimeSeconds()
 		snap.UptimeSeconds = &uptime
+		if uptime > 0 {
+			c.lastBoot = StableBootTime(c.lastBoot, collectedAt, time.Duration(uptime)*time.Second)
+			snap.LastBoot = c.lastBoot.Format(time.RFC3339)
+		}
 	}
 
 	if expose.UserPresence {
@@ -195,7 +201,7 @@ func (c *Collector) Collect(expose config.ExposeConfig) Snapshot {
 
 	if expose.Wifi {
 		ssid, sig := GetWifiStatus()
-		snap.WifiSSID = ssid
+		snap.WifiSSID = WifiName(ssid)
 		snap.WifiSignalPercent = sig
 	}
 
@@ -220,6 +226,17 @@ func (c *Collector) Last() Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.lastSnapshot.ApplyPrivacy()
+}
+
+// WifiName is the value of the network name sensor. When there is no name (no
+// wireless adapter, or not connected) it says "disconnected" instead of leaving
+// the sensor empty, which Home Assistant shows as unknown. The words "unavailable"
+// and "unknown" are never used: Home Assistant reserves them as entity states.
+func WifiName(ssid string) string {
+	if ssid = strings.TrimSpace(ssid); ssid != "" {
+		return ssid
+	}
+	return "disconnected"
 }
 
 func HasSignificantDelta(prev, curr Snapshot) bool {
@@ -328,6 +345,9 @@ func HasSignificantDelta(prev, curr Snapshot) bool {
 	if prev.WifiSSID != curr.WifiSSID {
 		return true
 	}
+	if prev.LastBoot != curr.LastBoot {
+		return true
+	}
 	if (prev.WifiSignalPercent == nil) != (curr.WifiSignalPercent == nil) {
 		return true
 	}
@@ -357,6 +377,9 @@ func HasSignificantDelta(prev, curr Snapshot) bool {
 	}
 	for i := range curr.Drives {
 		if prev.Drives[i].Mount != curr.Drives[i].Mount {
+			return true
+		}
+		if math.Abs(prev.Drives[i].FreeGB-curr.Drives[i].FreeGB) >= 1.0 {
 			return true
 		}
 		if math.Abs(prev.Drives[i].UsedPercent-curr.Drives[i].UsedPercent) >= 1.0 {
