@@ -704,6 +704,26 @@ data:
 - The **Home Assistant commands** card on the Diagnostics tab shows whether the channel is
   connected. Mutual TLS settings apply to the websocket as well.
 
+#### One-tap buttons
+
+The mobile app integration cannot create buttons, so **Add buttons to Home Assistant** (in the
+Home Assistant card) creates *template button helpers*, the same thing you make under Settings,
+Devices & services, Helpers, and attaches them to this computer's device. Each one calls
+`notify.mobile_app_<this computer>` with the action name above. One button is made for every
+command that is switched on and supported: Lock, Sleep displays, Play/pause, Next track, Previous
+track, Stop, Mute, Volume up and Volume down, named `<computer name> <button>`.
+
+- It uses the **saved** URL and token, and the token's user must be an **administrator**, because
+  only administrators can create helpers. (The same token is also the one used to register.)
+- It is safe to repeat: a helper whose name already exists is left alone, so run it again after
+  switching on more commands. Switching a command off later does not remove its button (it would
+  just do nothing); delete helpers in Home Assistant to remove them.
+- Before creating anything it checks, over the websocket, that this computer's device exists
+  (it appears after the first report), that `notify.mobile_app_<computer>` exists and which helpers
+  are already there, and it says which of these is wrong. If a button fails part-way, the half-made
+  helper flow is closed and the buttons already made are kept.
+- `POST /api/home-assistant/buttons` does the same for scripts, see the [HTTP API](http-api.md).
+
 The status pill and the tray now summarise **every output that is switched on** (MQTT,
 Home Assistant, telemetry webhook), so a computer that reports only to Home Assistant is no
 longer shown as disconnected from a broker it does not use.

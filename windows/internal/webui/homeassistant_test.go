@@ -8,8 +8,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"satellite/internal/capabilities"
 	"satellite/internal/config"
 	"satellite/internal/diagnostics"
+	"satellite/internal/homeassistant"
 	"satellite/internal/mqtt"
 )
 
@@ -231,4 +233,61 @@ func TestPrivacyOverviewListsHomeAssistantWithoutItsToken(t *testing.T) {
 		}
 	}
 	t.Fatalf("no Home Assistant output in the privacy overview: %+v", status.Privacy.Outputs)
+}
+
+func TestHomeAssistantButtonsEndpoint(t *testing.T) {
+	server, base, token := startTestServer(t, config.DefaultConfig())
+
+	if resp, _ := apiRequest(t, "POST", base+"/api/home-assistant/buttons", "", nil); resp.StatusCode == http.StatusOK {
+		t.Fatal("adding buttons accepted an unauthenticated request")
+	}
+	if resp, _ := apiRequest(t, "GET", base+"/api/home-assistant/buttons", token, nil); resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("GET should be refused, got %d", resp.StatusCode)
+	}
+	if resp, _ := apiRequest(t, "POST", base+"/api/home-assistant/buttons", token, nil); resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("without a Home Assistant output: %d", resp.StatusCode)
+	}
+
+	caps := capabilities.PlatformCapabilities{RemoteLock: true}
+	reporter := homeassistant.NewReporter(config.Get, caps, nil)
+	t.Cleanup(reporter.Close)
+	server.SetHomeAssistant(reporter)
+
+	call := func() map[string]any {
+		t.Helper()
+		resp, body := apiRequest(t, "POST", base+"/api/home-assistant/buttons", token, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status %d: %s", resp.StatusCode, body)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(body, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	// Nothing saved yet.
+	if out := call(); out["success"] != false || out["code"] != "not_configured" || !strings.Contains(out["message"].(string), "Save the Home Assistant URL") {
+		t.Errorf("not configured: %v", out)
+	}
+
+	// Saved, but no command is switched on.
+	cfg := config.Get()
+	cfg.HomeAssistant = config.HomeAssistantConfig{Enabled: true, URL: "http://127.0.0.1:1", AccessToken: "tok"}
+	cfg.Expose = config.ExposeConfig{}
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if out := call(); out["code"] != "no_controls" || out["success"] != false {
+		t.Errorf("no commands: %v", out)
+	}
+
+	// A command is on, but Home Assistant cannot be reached: the answer says so instead of failing the request.
+	cfg.Expose = config.ExposeConfig{RemoteLock: true}
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if out := call(); out["code"] != "unreachable" || out["success"] != false || out["message"] == "" {
+		t.Errorf("unreachable: %v", out)
+	}
 }
