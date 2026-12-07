@@ -29,6 +29,22 @@ func Validate(cfg config.TLSConfig) error {
 	hasPKCS12 := strings.TrimSpace(cfg.PKCS12File) != ""
 	hasCert := strings.TrimSpace(cfg.ClientCertFile) != ""
 	hasKey := strings.TrimSpace(cfg.ClientKeyFile) != ""
+	hasStore := strings.TrimSpace(cfg.StoreThumbprint) != ""
+	if hasStore {
+		if hasPKCS12 || hasCert || hasKey {
+			return errors.New("choose one certificate source: the Windows certificate store, a PKCS#12 file, or a certificate and key pair")
+		}
+		if !StoreSupported() {
+			return errors.New("the Windows certificate store is only available on Windows")
+		}
+		if _, err := NormalizeThumbprint(cfg.StoreThumbprint); err != nil {
+			return err
+		}
+		if strings.TrimSpace(cfg.PKCS12Password) != "" {
+			return errors.New("a PKCS#12 password needs a PKCS#12 file")
+		}
+		return nil
+	}
 	switch {
 	case hasPKCS12 && (hasCert || hasKey):
 		return errors.New("choose either a PKCS#12 file or a certificate and key pair, not both")
@@ -49,6 +65,8 @@ func ClientCertificate(cfg config.TLSConfig) (*tls.Certificate, error) {
 		return nil, err
 	}
 	switch {
+	case strings.TrimSpace(cfg.StoreThumbprint) != "":
+		return loadFromStore(cfg.StoreThumbprint)
 	case strings.TrimSpace(cfg.PKCS12File) != "":
 		return loadPKCS12(cfg.PKCS12File, cfg.PKCS12Password)
 	case strings.TrimSpace(cfg.ClientCertFile) != "":

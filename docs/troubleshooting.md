@@ -213,6 +213,21 @@ The message under the button says what is wrong:
 - **Home Assistant would not create a button**: the buttons made before the failure are kept;
   press the button again to finish.
 
+## A Windows store certificate cannot be used
+
+Check the certificate with **Check certificate files** after choosing it. The message says which:
+
+- **No certificate with thumbprint ...**: it was removed from your Personal store (Current User).
+  Choose another one, or import it again.
+- **Expired**: choose the renewed certificate.
+- **Needs a PIN or another prompt**: the key is on a smart card or protected by a password. The
+  agent runs in the background with nobody to answer, so it cannot use that key. Use a certificate
+  whose key needs no prompt, or a `.p12` file.
+- **No usable private key**: the certificate was imported without its key, or its key provider
+  is gone. Certificates stored under the older CryptoAPI providers only are not supported.
+- The server still refuses the connection: it must trust the certificate's issuer. Intermediate
+  certificates are sent only if Windows can chain them to a trusted root.
+
 ## Android APK update will not install
 
 An installed app needs an update with the same application ID and signing key.

@@ -83,6 +83,7 @@ Use the following HTTP methods. JSON request bodies should use
 | POST | `/api/test-home-assistant` | `home_assistant` settings object | Check the URL, token and Mobile App integration; registers nothing |
 | POST | `/api/home-assistant/buttons` | None | Add one-tap command buttons to this computer's device in Home Assistant, using the saved URL and token (an administrator's). Returns `success`, `code`, `message`, `created` and `already_there`; a failure to reach or use Home Assistant is a normal 200 reply with `success: false` |
 | POST | `/api/test-tls` | `tls` settings object | Load the client certificate and CA files and report subject and expiry; connects nowhere |
+| GET | `/api/tls/store-certificates` | None | The certificates in the Windows certificate store (Current User, Personal) that the mutual TLS picker offers: `{"supported": bool, "certificates": [...]}`. `supported` is false, with an empty list, on Linux |
 | GET | `/api/update` | None | Current update-check status |
 | POST | `/api/update/check` | None | Check GitHub for a release now |
 | GET | `/api/logs/stream` | None | Server-sent event stream of new logs |
