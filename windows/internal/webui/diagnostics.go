@@ -57,7 +57,7 @@ func (s *Server) handleDiagnosticTest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "Save an MQTT broker address in Settings first.")
 			return
 		}
-		err = mqtt.TestConnection(cfg.MQTT)
+		err = mqtt.TestConnection(cfg.MQTT, cfg.TLS)
 		if err != nil {
 			problem = mqtt.ConnectionProblem(err)
 		}
@@ -67,7 +67,7 @@ func (s *Server) handleDiagnosticTest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "Enable and save a telemetry webhook in Settings first.")
 			return
 		}
-		err = output.SendTest(cfg.TelemetryWebhook, cfg.NodeID, s.collector.Last())
+		err = output.SendTest(cfg.TelemetryWebhook, cfg.TLS, cfg.NodeID, s.collector.Last())
 		if err != nil {
 			problem = output.WebhookProblem(err)
 		}

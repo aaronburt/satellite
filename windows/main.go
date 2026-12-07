@@ -86,6 +86,7 @@ func main() {
 	}
 
 	logger.Init(cfg.Webhook, cfg.NodeID)
+	logger.SetTLS(cfg.TLS)
 	logger.Info("system", fmt.Sprintf("Satellite agent v%s started on %s", config.Version, cfg.NodeID))
 
 	caps := capabilities.Detect()

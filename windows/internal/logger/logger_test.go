@@ -173,11 +173,11 @@ func TestPostEventErrors(t *testing.T) {
 }
 
 func TestSendTestWebhook(t *testing.T) {
-	if err := SendTestWebhook(config.WebhookConfig{URL: "   "}, "n"); err == nil {
+	if err := SendTestWebhook(config.WebhookConfig{URL: "   "}, config.TLSConfig{}, "n"); err == nil {
 		t.Fatal("empty URL should fail")
 	}
 	srv, ch := webhookServer(t, http.StatusOK)
-	if err := SendTestWebhook(config.WebhookConfig{URL: srv.URL, Secret: "abc"}, "desk"); err != nil {
+	if err := SendTestWebhook(config.WebhookConfig{URL: srv.URL, Secret: "abc"}, config.TLSConfig{}, "desk"); err != nil {
 		t.Fatal(err)
 	}
 	r := expectRequest(t, ch)
@@ -188,7 +188,7 @@ func TestSendTestWebhook(t *testing.T) {
 	}
 
 	bad, _ := webhookServer(t, http.StatusForbidden)
-	if err := SendTestWebhook(config.WebhookConfig{URL: bad.URL}, "n"); err == nil {
+	if err := SendTestWebhook(config.WebhookConfig{URL: bad.URL}, config.TLSConfig{}, "n"); err == nil {
 		t.Fatal("non-2xx should be reported to the user")
 	}
 }

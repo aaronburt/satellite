@@ -33,7 +33,10 @@ processed the data; check the broker topics and Home Assistant too.
 
 Desktop TLS verifies certificates by default. `insecure_tls` disables verification;
 use the correct hostname and a certificate trusted by the client instead of
-treating that setting as a general connectivity fix.
+treating that setting as a general connectivity fix. For a private CA, add its
+PEM file under **Secure connection (mutual TLS)**; the same card configures a
+client certificate. Errors starting "TLS settings" mean a configured file could
+not be used (see [mutual TLS](mqtt-and-webhooks.md#mutual-tls-windows-and-linux)).
 
 ## Connected, but Home Assistant has no entities
 

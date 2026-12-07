@@ -86,6 +86,25 @@ type TelemetryWebhookConfig struct {
 	MinIntervalSec int    `json:"min_interval_sec,omitempty"`
 }
 
+// TLSConfig holds the optional mutual-TLS material used for every outgoing
+// connection to a server of the user's own: MQTT over TLS or secure WebSocket,
+// the telemetry and log webhooks, and Home Assistant. Files are read when a
+// connection is made, so a renewed certificate is picked up without a restart.
+//
+// A client certificate is either a PKCS#12 bundle (PKCS12File) or a PEM
+// certificate and key pair (ClientCertFile and ClientKeyFile), never both.
+// CAFile adds trusted authorities to the system roots; it never replaces them.
+type TLSConfig struct {
+	PKCS12File     string `json:"pkcs12_file,omitempty"`
+	PKCS12Password string `json:"pkcs12_password,omitempty"`
+	ClientCertFile string `json:"client_cert_file,omitempty"`
+	ClientKeyFile  string `json:"client_key_file,omitempty"`
+	CAFile         string `json:"ca_file,omitempty"`
+}
+
+// IsZero reports whether no mutual-TLS setting is configured.
+func (t TLSConfig) IsZero() bool { return t == TLSConfig{} }
+
 type Config struct {
 	SensorThresholds SensorThresholds `json:"sensor_thresholds"`
 	LockCooldownSec  *int             `json:"lock_cooldown_sec,omitempty"`
@@ -111,6 +130,8 @@ type Config struct {
 	UpdateRepo                string        `json:"update_repo,omitempty"`
 
 	TelemetryWebhook TelemetryWebhookConfig `json:"telemetry_webhook"`
+
+	TLS TLSConfig `json:"tls"`
 }
 
 func (c Config) LockCooldownSeconds() int {

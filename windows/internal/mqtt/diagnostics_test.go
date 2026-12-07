@@ -26,7 +26,7 @@ func TestDiagnosticsTracksLivePublishAndReconnect(t *testing.T) {
 	if d.Status != "connected" || d.Attempts != 1 || d.Publishes != 1 || d.LastPublished == nil || d.Reconnects != 0 {
 		t.Fatalf("initial diagnostics: %+v", d)
 	}
-	if err := TestConnection(cfg.MQTT); err != nil {
+	if err := TestConnection(cfg.MQTT, config.TLSConfig{}); err != nil {
 		t.Fatal(err)
 	}
 	if c.Status() != StatusConnected || c.Diagnostics().Attempts != 1 || c.Diagnostics().Publishes != 1 {

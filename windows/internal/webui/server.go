@@ -31,6 +31,7 @@ import (
 	"satellite/internal/privacy"
 	"satellite/internal/screenthumb"
 	"satellite/internal/telemetry"
+	"satellite/internal/tlsconf"
 	"satellite/internal/toast"
 	"satellite/internal/updater"
 )
@@ -415,6 +416,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/config/import", api(s.handleConfigImport))
 	mux.HandleFunc("/api/action", api(s.handleAction))
 	mux.HandleFunc("/api/test-connection", api(s.handleTestConnection))
+	mux.HandleFunc("/api/test-tls", api(s.handleTestTLS))
 	mux.HandleFunc("/api/test-webhook", api(s.handleTestWebhook))
 	mux.HandleFunc("/api/test-telemetry-webhook", api(s.handleTestTelemetryWebhook))
 	mux.HandleFunc("/api/update", api(s.handleUpdateStatus))
@@ -720,6 +722,7 @@ func redactConfig(cfg config.Config) config.Config {
 	cfg.MQTT.Password = ""
 	cfg.TelemetryWebhook.BearerToken = ""
 	cfg.Webhook.Secret = ""
+	cfg.TLS.PKCS12Password = ""
 	return cfg
 }
 
@@ -728,6 +731,7 @@ const (
 	clearMQTTPassword    = "mqtt.password"
 	clearTelemetryBearer = "telemetry_webhook.bearer_token"
 	clearWebhookSecret   = "webhook.secret"
+	clearPKCS12Password  = "tls.pkcs12_password"
 )
 
 // secretField reads the secret a clear_secrets name refers to.
@@ -735,6 +739,7 @@ var secretField = map[string]func(*config.Config) *string{
 	clearMQTTPassword:    func(c *config.Config) *string { return &c.MQTT.Password },
 	clearTelemetryBearer: func(c *config.Config) *string { return &c.TelemetryWebhook.BearerToken },
 	clearWebhookSecret:   func(c *config.Config) *string { return &c.Webhook.Secret },
+	clearPKCS12Password:  func(c *config.Config) *string { return &c.TLS.PKCS12Password },
 }
 
 // parseClearSecrets reads the optional "clear_secrets" list from a save
@@ -757,8 +762,8 @@ func parseClearSecrets(raw []byte) (map[string]bool, error) {
 	for _, name := range *req.ClearSecrets {
 		field, ok := secretField[name]
 		if !ok {
-			return nil, fmt.Errorf("clear_secrets: unknown secret %q (allowed: %s, %s, %s)",
-				name, clearMQTTPassword, clearTelemetryBearer, clearWebhookSecret)
+			return nil, fmt.Errorf("clear_secrets: unknown secret %q (allowed: %s, %s, %s, %s)",
+				name, clearMQTTPassword, clearTelemetryBearer, clearWebhookSecret, clearPKCS12Password)
 		}
 		if *field(&sent) != "" {
 			return nil, fmt.Errorf("clear_secrets: %s is both set and cleared in the same request", name)
@@ -788,6 +793,9 @@ func mergeIncomingConfig(prev, next config.Config) config.Config {
 	}
 	if next.Webhook.Secret == "" {
 		next.Webhook.Secret = prev.Webhook.Secret
+	}
+	if next.TLS.PKCS12Password == "" && next.TLS.PKCS12File == prev.TLS.PKCS12File {
+		next.TLS.PKCS12Password = prev.TLS.PKCS12Password
 	}
 	next.TelemetryWebhook.URL = strings.TrimSpace(next.TelemetryWebhook.URL)
 	next.Webhook.URL = strings.TrimSpace(next.Webhook.URL)
@@ -886,6 +894,7 @@ func (s *Server) applyConfig(next config.Config) {
 	s.SetJSONEnabled(next.JSONEnabled)
 	s.SetAPIKey(next.APIKey)
 	logger.UpdateConfig(next.Webhook, next.NodeID)
+	logger.SetTLS(next.TLS)
 
 	if next.JSONEnabled && !s.IsRunning() {
 		_, _ = s.Start(next.GetPort())
@@ -928,6 +937,10 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := screenthumb.ValidateDisplays(next.ScreenThumbnailDisplays); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := tlsconf.Validate(next.TLS); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -1110,11 +1123,36 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 
 	mCfg = withSavedMQTTPassword(mCfg, config.Get().MQTT)
 
-	if err := mqtt.TestConnection(mCfg); err != nil {
+	if err := mqtt.TestConnection(mCfg, config.Get().TLS); err != nil {
 		writeError(w, http.StatusOK, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+}
+
+// handleTestTLS loads the client certificate and CA file in the request and
+// reports what it found, or why it cannot be used, without connecting anywhere.
+// A blank PKCS#12 password falls back to the saved one only for the saved file.
+func (s *Server) handleTestTLS(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req config.TLSConfig
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	saved := config.Get().TLS
+	if req.PKCS12Password == "" && req.PKCS12File != "" && req.PKCS12File == saved.PKCS12File {
+		req.PKCS12Password = saved.PKCS12Password
+	}
+	info, err := tlsconf.Describe(req, time.Now())
+	if err != nil {
+		writeError(w, http.StatusOK, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "info": info})
 }
 
 // withSavedMQTTPassword fills a blank password from the saved config, but
@@ -1157,7 +1195,7 @@ func (s *Server) handleTestWebhook(w http.ResponseWriter, r *http.Request) {
 	current := config.Get()
 	wCfg.URL, wCfg.Secret = savedSecretFor(wCfg.URL, wCfg.Secret, current.Webhook.URL, current.Webhook.Secret)
 
-	if err := logger.SendTestWebhook(wCfg, current.NodeID); err != nil {
+	if err := logger.SendTestWebhook(wCfg, current.TLS, current.NodeID); err != nil {
 		writeError(w, http.StatusOK, err.Error())
 		return
 	}
@@ -1183,7 +1221,7 @@ func (s *Server) handleTestTelemetryWebhook(w http.ResponseWriter, r *http.Reque
 	wh.URL, wh.BearerToken = savedSecretFor(wh.URL, wh.BearerToken, current.TelemetryWebhook.URL, current.TelemetryWebhook.BearerToken)
 
 	snap := s.collector.Collect(current.Expose)
-	if err := output.SendTest(wh, current.NodeID, snap); err != nil {
+	if err := output.SendTest(wh, current.TLS, current.NodeID, snap); err != nil {
 		writeError(w, http.StatusOK, err.Error())
 		return
 	}

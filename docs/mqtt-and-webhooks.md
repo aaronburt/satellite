@@ -13,7 +13,8 @@ broker; these examples are not universal defaults. WebSocket URLs without a
 port use 80 for `ws` and 443 for `wss`. Include any reverse proxy path and query
 parameters in the URL. Both the live client and connection test use the same
 transport settings. TLS and secure WebSocket verify certificates by default;
-private certificate authorities must be trusted by the operating system.
+a private certificate authority is either trusted by the operating system or
+added with the [mutual TLS](#mutual-tls-windows-and-linux) CA file.
 Username and password settings apply to MQTT authentication for all transports.
 
 `<base>` is `<topic_prefix>/<node_id>`. The default prefix is `satellite`; the
@@ -604,6 +605,50 @@ openssl pkcs12 -export -inkey phone.key -in phone.pem -name my-phone -out phone.
 Older Android versions cannot read PKCS#12 files that use newer ciphers; if the
 import fails with "not a PKCS#12 file" for a file you know is valid, re-export
 it with `-keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1`.
+
+## Mutual TLS (Windows and Linux)
+
+The **Secure connection (mutual TLS)** card in Settings, or the `tls` object in
+the configuration, makes the desktop agent present a client certificate to
+servers that ask for one. It is shared by every encrypted connection to your own
+servers: MQTT over `ssl://` or `wss://`, the telemetry webhook and the log
+webhook. Plain `tcp://` / `ws://` brokers and `http://` URLs never use it, and
+update checks against GitHub are not affected.
+
+| Setting | Meaning |
+| --- | --- |
+| `tls.pkcs12_file`, `tls.pkcs12_password` | A PKCS#12 bundle (`.p12` / `.pfx`) holding the certificate, its private key and any intermediates |
+| `tls.client_cert_file`, `tls.client_key_file` | Alternatively, a PEM certificate (with its chain) and an **unencrypted** PEM private key |
+| `tls.ca_file` | Optional PEM file of extra trusted authorities, for a private CA or a self-signed server |
+
+Choose a bundle **or** a PEM pair, never both; a certificate needs its key. The
+CA file is trusted in addition to the system roots and never replaces them, and
+hostname verification stays on. Use full paths.
+
+- Files are read each time a connection is made, so a renewed certificate is
+  picked up on the next reconnect or request without restarting the agent.
+- A setting that cannot be used (missing file, wrong password, key that does not
+  match, password-protected PEM key, CA file with no certificates) is an error:
+  the connection fails with a message that starts "TLS settings" instead of
+  quietly connecting without the certificate. Settings are only checked when the
+  connection actually uses TLS.
+- **Check certificate files** (`POST /api/test-tls`) loads the files and reports the
+  subject, issuer and expiry, without connecting anywhere. Test buttons for the
+  broker and the webhooks use the **saved** certificate settings, so save before
+  testing them.
+- The PKCS#12 password is stored in `config.json` like the other secrets, is
+  never returned by `GET /api/config`, and a blank password field keeps the saved
+  one while the file is unchanged. Put the files where only the agent's user can
+  read them.
+- Exported configurations contain the file paths and the password (encrypt the
+  export with a passphrase); the files themselves are not included.
+
+Create a PEM pair for a typical broker or reverse proxy as shown for Android
+above, or convert an existing bundle:
+
+```sh
+openssl pkcs12 -export -inkey desktop.key -in desktop.pem -name my-desktop -out desktop.p12
+```
 
 ## Notification forwarding (Android)
 

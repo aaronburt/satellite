@@ -129,11 +129,11 @@ func TestSendReportsNon2xx(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	err := SendTest(config.TelemetryWebhookConfig{URL: srv.URL}, "n", telemetry.Snapshot{})
+	err := SendTest(config.TelemetryWebhookConfig{URL: srv.URL}, config.TLSConfig{}, "n", telemetry.Snapshot{})
 	if err == nil {
 		t.Fatal("expected error for 500 response")
 	}
-	if err := SendTest(config.TelemetryWebhookConfig{}, "n", telemetry.Snapshot{}); err == nil {
+	if err := SendTest(config.TelemetryWebhookConfig{}, config.TLSConfig{}, "n", telemetry.Snapshot{}); err == nil {
 		t.Fatal("expected error for empty URL")
 	}
 }

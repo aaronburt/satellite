@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -37,6 +38,12 @@ type recorded struct {
 
 func startBroker(t *testing.T, user, pass string) *testBroker {
 	t.Helper()
+	return startBrokerTLS(t, user, pass, nil)
+}
+
+// startBrokerTLS is startBroker with a TLS listener when tlsConfig is not nil.
+func startBrokerTLS(t *testing.T, user, pass string, tlsConfig *tls.Config) *testBroker {
+	t.Helper()
 	server := mochi.New(&mochi.Options{
 		InlineClient: true,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -54,7 +61,7 @@ func startBroker(t *testing.T, user, pass string) *testBroker {
 			t.Fatal(err)
 		}
 	}
-	tcp := listeners.NewTCP(listeners.Config{ID: "tcp", Address: "127.0.0.1:0"})
+	tcp := listeners.NewTCP(listeners.Config{ID: "tcp", Address: "127.0.0.1:0", TLSConfig: tlsConfig})
 	if err := server.AddListener(tcp); err != nil {
 		t.Fatal(err)
 	}
@@ -461,19 +468,19 @@ func TestNotificationsIgnoredWhenDisabled(t *testing.T) {
 func TestTestConnection(t *testing.T) {
 	b := startBroker(t, "user", "pass")
 	ok := config.MQTTConfig{Broker: b.addr, Username: "user", Password: "pass"}
-	if err := TestConnection(ok); err != nil {
+	if err := TestConnection(ok, config.TLSConfig{}); err != nil {
 		t.Fatalf("valid credentials: %v", err)
 	}
 	ok.Broker = "tcp://" + b.addr
-	if err := TestConnection(ok); err != nil {
+	if err := TestConnection(ok, config.TLSConfig{}); err != nil {
 		t.Fatalf("tcp:// scheme: %v", err)
 	}
 	bad := ok
 	bad.Password = "nope"
-	if err := TestConnection(bad); err == nil {
+	if err := TestConnection(bad, config.TLSConfig{}); err == nil {
 		t.Fatal("wrong password should fail")
 	}
-	if err := TestConnection(config.MQTTConfig{}); err == nil {
+	if err := TestConnection(config.MQTTConfig{}, config.TLSConfig{}); err == nil {
 		t.Fatal("empty broker should fail")
 	}
 
@@ -481,7 +488,7 @@ func TestTestConnection(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	closed := ln.Addr().String()
 	ln.Close()
-	if err := TestConnection(config.MQTTConfig{Broker: closed}); err == nil {
+	if err := TestConnection(config.MQTTConfig{Broker: closed}, config.TLSConfig{}); err == nil {
 		t.Fatal("closed port should fail")
 	}
 }
