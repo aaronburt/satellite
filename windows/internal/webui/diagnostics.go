@@ -18,6 +18,7 @@ func (s *Server) connectionDiagnostics() map[string]diagnostics.Snapshot {
 	s.mu.Lock()
 	webhook := s.telemetryWebhook
 	ha := s.homeAssistant
+	commands := s.homeAssistantCommands
 	s.mu.Unlock()
 	wh := diagnostics.Snapshot{Status: "unavailable", RecentErrors: []diagnostics.Event{}}
 	if webhook != nil {
@@ -27,10 +28,15 @@ func (s *Server) connectionDiagnostics() map[string]diagnostics.Snapshot {
 	if ha != nil {
 		haDiag = ha.Diagnostics()
 	}
+	cmdDiag := diagnostics.Snapshot{Status: "unavailable", RecentErrors: []diagnostics.Event{}}
+	if commands != nil {
+		cmdDiag = commands.Diagnostics()
+	}
 	return map[string]diagnostics.Snapshot{
-		"mqtt":              s.mqttClient.Diagnostics(),
-		"telemetry_webhook": wh,
-		"home_assistant":    haDiag,
+		"mqtt":                    s.mqttClient.Diagnostics(),
+		"telemetry_webhook":       wh,
+		"home_assistant":          haDiag,
+		"home_assistant_commands": cmdDiag,
 	}
 }
 

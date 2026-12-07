@@ -57,8 +57,8 @@ func TestRegistrationBodyHasEveryRequiredField(t *testing.T) {
 	if m["app_id"] != "uk.co.aaronburt.satellite" || m["device_id"] != "desk" || m["os_name"] != "Windows" {
 		t.Errorf("unexpected body: %v", m)
 	}
-	if _, ok := m["app_data"]; ok {
-		t.Error("the desktop agent does not listen for pushed commands yet and must not claim to")
+	if data, _ := m["app_data"].(map[string]any); data["push_websocket_channel"] != true {
+		t.Errorf("registration must ask for the local push channel, got %v", m["app_data"])
 	}
 }
 
@@ -67,6 +67,10 @@ func TestUpdateRegistrationBody(t *testing.T) {
 	data := m["data"].(map[string]any)
 	if m["type"] != "update_registration" || data["device_name"] != "Desk PC" || data["app_version"] != "0.29" || data["os_version"] != "10.0.26100" {
 		t.Errorf("unexpected body: %v", m)
+	}
+	// Registrations made before commands existed learn about the push channel on the next run.
+	if appData, _ := data["app_data"].(map[string]any); appData["push_websocket_channel"] != true {
+		t.Errorf("update must also claim the local push channel, got %v", data["app_data"])
 	}
 }
 

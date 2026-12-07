@@ -116,6 +116,7 @@ func RegistrationBody(info DeviceInfo) []byte {
 		"os_name":             info.OSName,
 		"os_version":          info.OSVersion,
 		"supports_encryption": false,
+		"app_data":            appData(),
 	})
 	return b
 }
@@ -129,8 +130,14 @@ func UpdateRegistrationBody(info DeviceInfo) []byte {
 		"manufacturer": info.Manufacturer,
 		"model":        info.Model,
 		"os_version":   info.OSVersion,
+		"app_data":     appData(),
 	})
 }
+
+// appData tells Home Assistant this computer can receive notifications over its
+// websocket (local push), which is how remote commands reach it. Saying so is
+// harmless when commands are off: a command is only run if its switch is on.
+func appData() map[string]any { return map[string]any{"push_websocket_channel": true} }
 
 // sensorData is the part shared by register_sensor and update_sensor_states.
 func sensorData(r Reading) map[string]any {

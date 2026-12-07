@@ -182,6 +182,23 @@ The Windows and Linux agent now matches the Android sensors:
   unknown. The words `unavailable` and `unknown` are never published, because
   Home Assistant reserves them.
 
+## Home Assistant commands do not reach the desktop agent
+
+Open the **Home Assistant commands** card on the Diagnostics tab.
+
+- **Off** means no command is switched on (Remote lock, Display power or Media
+  commands) or Home Assistant is not enabled.
+- **Waiting for registration** means the agent has not registered with Home Assistant yet,
+  which happens with the first report. Check the Home Assistant card first.
+- **Delivery failed** with an authorization problem: the access token was refused. Create a
+  new long-lived token and save it; the agent reconnects within seconds.
+- **Delivery failed** saying Home Assistant refused to send commands: the registration was
+  removed in Home Assistant. It is registered again on the next report.
+- **Connected**, but nothing happens: the notification `message` must be exactly an action
+  name such as `lock` or `media_next` (see [the list](mqtt-and-webhooks.md#remote-commands-from-home-assistant)),
+  and its switch must be on. A refused command is written to the log. The service is
+  `notify.mobile_app_<device name>`, with the name lower-cased and spaces turned into `_`.
+
 ## Android APK update will not install
 
 An installed app needs an update with the same application ID and signing key.

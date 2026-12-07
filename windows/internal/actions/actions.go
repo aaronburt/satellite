@@ -261,3 +261,31 @@ func (r *Registry) ExecutePayload(raw []byte) error {
 	}
 	return r.Execute(action)
 }
+
+// Commands lists every action a remote command can ask for, by canonical name.
+var Commands = []string{
+	"lock", "display_sleep",
+	"media_play_pause", "media_play", "media_pause", "media_next", "media_prev", "media_stop",
+	"volume_mute", "volume_up", "volume_down",
+}
+
+// Allowed reports whether the settings let a remote command run. It is the one
+// rule for every way a command can arrive (MQTT, Home Assistant): an action is
+// refused unless its switch is on, and unknown actions are always refused.
+func Allowed(e config.ExposeConfig, action string) bool {
+	switch action {
+	case "lock":
+		return e.RemoteLock
+	case "display_sleep":
+		return e.DisplayState
+	case "media_play_pause", "media_play", "media_pause", "media_next", "media_prev",
+		"media_stop", "volume_mute", "volume_up", "volume_down":
+		return e.MediaActionAllowed(action)
+	}
+	return false
+}
+
+// AcceptsCommands reports whether any remote command is switched on.
+func AcceptsCommands(e config.ExposeConfig) bool {
+	return e.RemoteLock || e.MediaCommandsEnabled() || e.DisplayState
+}

@@ -668,8 +668,41 @@ Only sensors you have switched on, that the computer supports and that have a va
 sent; nothing is ever reported as `unavailable` or `unknown`, which Home Assistant reserves.
 During a [privacy pause](../windows/README.md#quick-privacy-pause) the sensitive sensors
 stop updating and keep their last value in Home Assistant. These need **MQTT** because the
-mobile app API cannot create them: the media player, screen thumbnails, the lock, display
-sleep and media buttons, and the device summary.
+mobile app API cannot create them: the media player, screen thumbnails, the device summary,
+and the lock, display sleep and media buttons. Commands do work without MQTT, see below.
+
+### Remote commands from Home Assistant
+
+While Home Assistant is set up, this computer is registered, and at least one command is
+switched on (Remote lock, Display power, or Media commands), the agent keeps Home Assistant's
+websocket open (`/api/websocket`, signed in with the access token) and subscribes to the
+mobile app's local push channel. Nothing listens on this computer, so no port has to be
+opened. Anything sent to `notify.mobile_app_<this computer>` then arrives as a command: the
+**message** is the action name.
+
+| Message | Does | Needs |
+| --- | --- | --- |
+| `lock` | Locks the session | Remote lock |
+| `display_sleep` | Turns the displays off | Display power |
+| `media_play_pause`, `media_play`, `media_pause`, `media_next`, `media_prev`, `media_stop` | Playback | Media commands |
+| `volume_mute`, `volume_up`, `volume_down` | Volume | Media commands |
+
+```yaml
+action: notify.mobile_app_desk_pc
+data:
+  message: media_next
+```
+
+- Only these exact names are commands. A notification with any other text (or an alias
+  such as `next` or `stop`) is ignored, so an ordinary notification can never run something.
+- The same switches, per-command media permissions and lock cool-down apply as over MQTT.
+  A command whose switch is off is ignored and logged.
+- The channel reconnects by itself (2 s, 4 s, ... up to 5 minutes). A refused access token, or a
+  registration removed in Home Assistant, is not retried until you change the settings.
+- This computer tells Home Assistant it supports local push (`app_data.push_websocket_channel`)
+  when it registers, and on every start for registrations made before commands existed.
+- The **Home Assistant commands** card on the Diagnostics tab shows whether the channel is
+  connected. Mutual TLS settings apply to the websocket as well.
 
 The status pill and the tray now summarise **every output that is switched on** (MQTT,
 Home Assistant, telemetry webhook), so a computer that reports only to Home Assistant is no
