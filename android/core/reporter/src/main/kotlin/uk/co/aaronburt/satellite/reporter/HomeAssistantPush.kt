@@ -17,6 +17,7 @@ import org.json.JSONObject
  * | `ring_phone` | starts the "find my phone" alarm |
  * | `stop_ringing` | stops it |
  * | `request_location_update` | reports where the phone is (the same message the official apps use) |
+ * | `lock_phone` | locks the screen (needs device admin) |
  *
  * Anything else is ignored. Each command only works if its control is switched on in the app.
  *
@@ -27,6 +28,7 @@ internal object HomeAssistantPush {
     const val MESSAGE_RING = "ring_phone"
     const val MESSAGE_STOP_RINGING = "stop_ringing"
     const val MESSAGE_LOCATE = "request_location_update"
+    const val MESSAGE_LOCK = "lock_phone"
 
     /** The request id the subscription is made under; its events carry the same id. */
     const val SUBSCRIPTION_ID = 1
@@ -109,6 +111,7 @@ internal object HomeAssistantPush {
         MESSAGE_RING -> SatelliteCommand.SetRinging(true)
         MESSAGE_STOP_RINGING -> SatelliteCommand.SetRinging(false)
         MESSAGE_LOCATE -> SatelliteCommand.Locate
+        MESSAGE_LOCK -> SatelliteCommand.LockNow
         else -> null
     }
 }

@@ -31,6 +31,7 @@ import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.model.UpdateMode
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeDeviceAdmin
 import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
@@ -62,7 +63,7 @@ class SatelliteReporterTest {
         client = client,
         settingsRepository = settings,
         telemetry = telemetry,
-        commandRouter = CommandRouter(settings, audio, findPhone),
+        commandRouter = CommandRouter(settings, audio, findPhone, FakeDeviceAdmin()),
         audioControls = audio,
         status = status,
         context = context,

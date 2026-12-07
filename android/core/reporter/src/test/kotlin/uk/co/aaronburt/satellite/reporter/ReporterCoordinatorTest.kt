@@ -28,6 +28,7 @@ import uk.co.aaronburt.satellite.model.WebhookSettings
 import uk.co.aaronburt.satellite.mqtt.MqttConnectionManager
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeDeviceAdmin
 import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeHomeAssistant
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
@@ -75,7 +76,7 @@ class ReporterCoordinatorTest {
                 client,
                 settings,
                 telemetry,
-                CommandRouter(settings, audio, findPhone),
+                CommandRouter(settings, audio, findPhone, FakeDeviceAdmin()),
                 audio,
                 status,
                 context,
@@ -94,7 +95,7 @@ class ReporterCoordinatorTest {
                 telemetry,
                 status,
                 TestDispatchers(StandardTestDispatcher(testScheduler)),
-                CommandRouter(settings, audio, findPhone),
+                CommandRouter(settings, audio, findPhone, FakeDeviceAdmin()),
                 context,
                 backgroundScope,
             ),

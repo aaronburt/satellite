@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -15,6 +16,7 @@ import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.EntityCatalog
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_FIND_PHONE
 import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCATE
+import uk.co.aaronburt.satellite.discovery.EntityCatalog.CONTROL_LOCK_PHONE
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.model.LocateFailure
 import uk.co.aaronburt.satellite.model.LocateResult
@@ -22,6 +24,7 @@ import uk.co.aaronburt.satellite.model.LocationFix
 import uk.co.aaronburt.satellite.model.UpdateInterval
 import uk.co.aaronburt.satellite.telemetry.AudioControls
 import uk.co.aaronburt.satellite.telemetry.DeviceStateReader
+import uk.co.aaronburt.satellite.testing.FakeDeviceAdmin
 import uk.co.aaronburt.satellite.testing.FakeFindPhone
 import uk.co.aaronburt.satellite.testing.FakeMqttClient
 import uk.co.aaronburt.satellite.testing.FakeSettingsRepository
@@ -39,6 +42,7 @@ class SatelliteReporterFindPhoneTest {
     private val topics = Topics(DEVICE_ID)
     private val settings = FakeSettingsRepository()
     private val findPhone = FakeFindPhone()
+    private val deviceAdmin = FakeDeviceAdmin()
 
     @Before
     fun setUp() {
@@ -49,7 +53,7 @@ class SatelliteReporterFindPhoneTest {
         client = client,
         settingsRepository = settings,
         telemetry = DeviceStateReader(context, audio),
-        commandRouter = CommandRouter(settings, audio, findPhone),
+        commandRouter = CommandRouter(settings, audio, findPhone, deviceAdmin),
         audioControls = audio,
         status = ReporterStatus(),
         context = context,
@@ -259,5 +263,77 @@ class SatelliteReporterFindPhoneTest {
         assertTrue(components.has(CONTROL_LOCATE))
         assertTrue(components.has(EntityCatalog.LOCATION))
         assertTrue(components.has(EntityCatalog.LOCATE_RESULT))
+    }
+
+    // --- lock phone ---
+
+    @Test
+    fun `a lock press locks the phone and publishes locked`() = runTest {
+        connectedWith(CONTROL_LOCK_PHONE)
+
+        client.deliver(topics.command("lock"), "PRESS")
+        settle()
+
+        assertEquals(1, deviceAdmin.lockCount)
+        val published = client.publishesTo(topics.state(EntityCatalog.LOCK_RESULT)).single()
+        assertEquals("locked", published.payload)
+        assertTrue("kept so Home Assistant has it after a restart", published.retain)
+    }
+
+    @Test
+    fun `a lock press without device admin says not_admin instead of failing silently`() = runTest {
+        deviceAdmin.granted = false
+        connectedWith(CONTROL_LOCK_PHONE)
+
+        client.deliver(topics.command("lock"), "PRESS")
+        settle()
+
+        assertEquals("not_admin", client.lastPayload(topics.state(EntityCatalog.LOCK_RESULT)))
+    }
+
+    @Test
+    fun `a lock press is ignored while the control is off`() = runTest {
+        connectedWith(CONTROL_LOCATE)
+
+        client.deliver(topics.command("lock"), "PRESS")
+        settle()
+
+        assertEquals(0, deviceAdmin.lockCount)
+        assertTrue(client.published.isEmpty())
+    }
+
+    @Test
+    fun `lock is never triggered by the periodic update`() = runTest {
+        connectedWith(CONTROL_LOCK_PHONE)
+
+        settle(UpdateInterval.FIVE_MINUTES.seconds * 1000L * 2)
+
+        assertEquals(0, deviceAdmin.lockCount)
+    }
+
+    @Test
+    fun `switching lock off clears its retained result`() = runTest {
+        connectedWith(CONTROL_LOCK_PHONE)
+        client.deliver(topics.command("lock"), "PRESS")
+        settle()
+
+        settings.setControlEnabled(CONTROL_LOCK_PHONE, false)
+        settle()
+
+        assertEquals("", client.lastPayload(topics.state(EntityCatalog.LOCK_RESULT)))
+    }
+
+    @Test
+    fun `lock brings its button and result sensor into discovery, and nothing else`() = runTest {
+        connectedWith()
+
+        settings.setControlEnabled(CONTROL_LOCK_PHONE, true)
+        settle()
+
+        val components = lastDiscovery().getJSONObject("components")
+        assertTrue(components.has(CONTROL_LOCK_PHONE))
+        assertTrue(components.has(EntityCatalog.LOCK_RESULT))
+        assertFalse(components.has(CONTROL_LOCATE))
+        assertFalse(components.has(CONTROL_FIND_PHONE))
     }
 }

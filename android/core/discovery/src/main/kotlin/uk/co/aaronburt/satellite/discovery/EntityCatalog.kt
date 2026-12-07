@@ -1,6 +1,7 @@
 package uk.co.aaronburt.satellite.discovery
 
 import uk.co.aaronburt.satellite.model.LocateResult
+import uk.co.aaronburt.satellite.model.LockResult
 
 /**
  * The entities the satellite reports by default. Every entry here needs no
@@ -14,6 +15,7 @@ object EntityCatalog {
     const val CONTROL_REFRESH = "refresh_discovery"
     const val CONTROL_FIND_PHONE = "find_phone"
     const val CONTROL_LOCATE = "locate_phone"
+    const val CONTROL_LOCK_PHONE = "lock_phone"
 
     /** Key of the sensor that reports how the last refresh request went. */
     const val REFRESH_RESULT = "refresh_result"
@@ -21,6 +23,9 @@ object EntityCatalog {
     /** Companions of [CONTROL_LOCATE]: the last position, and how the last request went. */
     const val LOCATION = "location"
     const val LOCATE_RESULT = "locate_result"
+
+    /** Companion of [CONTROL_LOCK_PHONE]: how the last lock request went. */
+    const val LOCK_RESULT = "lock_result"
 
     /** Read-only entities, published unconditionally. */
     val entities: List<EntitySpec> = listOf(
@@ -200,6 +205,14 @@ object EntityCatalog {
             entityCategory = null,
             command = CommandSpec("locate", CommandSpec.Kind.PRESS),
         ),
+        EntitySpec(
+            key = CONTROL_LOCK_PHONE,
+            platform = "button",
+            name = "Lock phone",
+            icon = "mdi:phone-lock",
+            entityCategory = null,
+            command = CommandSpec("lock", CommandSpec.Kind.PRESS),
+        ),
     )
 
     /** Outcomes the [REFRESH_RESULT] sensor can report. */
@@ -236,6 +249,15 @@ object EntityCatalog {
             icon = "mdi:crosshairs-question",
             options = LocateResult.wireValues,
             requires = CONTROL_LOCATE,
+        ),
+        EntitySpec(
+            key = LOCK_RESULT,
+            platform = "sensor",
+            name = "Lock result",
+            deviceClass = "enum",
+            icon = "mdi:lock-question",
+            options = LockResult.wireValues,
+            requires = CONTROL_LOCK_PHONE,
         ),
     )
 
