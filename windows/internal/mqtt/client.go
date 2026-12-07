@@ -116,7 +116,7 @@ func (c *Client) UpdateConfigAndRestart(cfg config.Config) {
 
 func (c *Client) Start(cfg config.Config) {
 	c.mu.Lock()
-	if cfg.MQTT != c.cfg.MQTT || cfg.NodeID != c.cfg.NodeID {
+	if cfg.MQTT != c.cfg.MQTT || cfg.TLS != c.cfg.TLS || cfg.NodeID != c.cfg.NodeID {
 		c.diagnostics = diagnostics.New()
 	}
 	c.cfg = cfg
@@ -239,7 +239,7 @@ func (c *Client) connectAndServe(ctx context.Context) error {
 	c.mu.RUnlock()
 
 	brokerURL := cfg.MQTT.Broker
-	conn, err := dialBroker(ctx, cfg.MQTT, 5*time.Second)
+	conn, err := dialBroker(ctx, cfg.MQTT, cfg.TLS, 5*time.Second)
 	if err != nil {
 		return err
 	}
@@ -592,12 +592,12 @@ func (c *Client) PublishDisplayThumbnail(display int, jpeg []byte) error {
 	return err
 }
 
-func TestConnection(cfg config.MQTTConfig) error {
+func TestConnection(cfg config.MQTTConfig, tlsCfg config.TLSConfig) error {
 	if cfg.Broker == "" {
 		return fmt.Errorf("broker address cannot be empty")
 	}
 
-	conn, err := dialBroker(context.Background(), cfg, 4*time.Second)
+	conn, err := dialBroker(context.Background(), cfg, tlsCfg, 4*time.Second)
 	if err != nil {
 		return err
 	}

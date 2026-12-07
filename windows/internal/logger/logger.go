@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"satellite/internal/config"
+	"satellite/internal/tlsconf"
 )
 
 type Event struct {
@@ -32,6 +33,7 @@ var (
 	minLevel        string
 	secret          string
 	nodeID          string
+	tlsCfg          config.TLSConfig
 	httpClient      = &http.Client{Timeout: 5 * time.Second}
 	listenersMu     sync.RWMutex
 	listeners       = make(map[uint64]Listener)
@@ -61,6 +63,19 @@ func ListenerCount() int {
 
 func Init(cfg config.WebhookConfig, id string) {
 	UpdateConfig(cfg, id)
+}
+
+// SetTLS sets the mutual-TLS material the log webhook uses for https URLs.
+func SetTLS(cfg config.TLSConfig) {
+	mu.Lock()
+	defer mu.Unlock()
+	tlsCfg = cfg
+}
+
+func currentTLS() config.TLSConfig {
+	mu.RLock()
+	defer mu.RUnlock()
+	return tlsCfg
 }
 
 func UpdateConfig(cfg config.WebhookConfig, id string) {
@@ -168,6 +183,10 @@ func buildPayload(targetURL string, event Event) ([]byte, error) {
 }
 
 func postEvent(targetURL, targetSecret string, event Event) error {
+	return postEventTLS(targetURL, targetSecret, event, currentTLS())
+}
+
+func postEventTLS(targetURL, targetSecret string, event Event, tls config.TLSConfig) error {
 	body, err := buildPayload(targetURL, event)
 	if err != nil {
 		return err
@@ -183,7 +202,13 @@ func postEvent(targetURL, targetSecret string, event Event) error {
 		req.Header.Set("Authorization", "Bearer "+targetSecret)
 	}
 
-	resp, err := httpClient.Do(req)
+	client := httpClient
+	if !tls.IsZero() {
+		if client, err = tlsconf.HTTPClient(5*time.Second, tls); err != nil {
+			return fmt.Errorf("TLS settings: %w", err)
+		}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -195,7 +220,7 @@ func postEvent(targetURL, targetSecret string, event Event) error {
 	return nil
 }
 
-func SendTestWebhook(cfg config.WebhookConfig, id string) error {
+func SendTestWebhook(cfg config.WebhookConfig, tls config.TLSConfig, id string) error {
 	trimmedURL := strings.TrimSpace(cfg.URL)
 	if trimmedURL == "" {
 		return fmt.Errorf("webhook URL is empty")
@@ -210,5 +235,5 @@ func SendTestWebhook(cfg config.WebhookConfig, id string) error {
 		Message:   "Satellite test webhook message",
 	}
 
-	return postEvent(trimmedURL, strings.TrimSpace(cfg.Secret), event)
+	return postEventTLS(trimmedURL, strings.TrimSpace(cfg.Secret), event, tls)
 }

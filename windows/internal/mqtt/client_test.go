@@ -119,22 +119,22 @@ func TestNotifyWorker(t *testing.T) {
 }
 
 func TestTestConnectionErrors(t *testing.T) {
-	err := TestConnection(config.MQTTConfig{Broker: ""})
+	err := TestConnection(config.MQTTConfig{Broker: ""}, config.TLSConfig{})
 	if err == nil {
 		t.Fatal("expected error with empty broker")
 	}
 
-	err = TestConnection(config.MQTTConfig{Broker: "127.0.0.1:0"})
+	err = TestConnection(config.MQTTConfig{Broker: "127.0.0.1:0"}, config.TLSConfig{})
 	if err == nil {
 		t.Fatal("expected error with port 0")
 	}
 
-	err = TestConnection(config.MQTTConfig{Broker: "ssl://127.0.0.1:0", InsecureTLS: true})
+	err = TestConnection(config.MQTTConfig{Broker: "ssl://127.0.0.1:0", InsecureTLS: true}, config.TLSConfig{})
 	if err == nil {
 		t.Fatal("expected error with unreachable ssl broker")
 	}
 
-	err = TestConnection(config.MQTTConfig{Broker: "://invalid url"})
+	err = TestConnection(config.MQTTConfig{Broker: "://invalid url"}, config.TLSConfig{})
 	if err == nil {
 		t.Fatal("expected error with invalid url")
 	}

@@ -80,6 +80,7 @@ Use the following HTTP methods. JSON request bodies should use
 | POST | `/api/test-connection` | MQTT settings object | Test a broker connection |
 | POST | `/api/test-webhook` | Log webhook settings object | Send a test log event |
 | POST | `/api/test-telemetry-webhook` | Telemetry webhook settings object | Send a live telemetry snapshot |
+| POST | `/api/test-tls` | `tls` settings object | Load the client certificate and CA files and report subject and expiry; connects nowhere |
 | GET | `/api/update` | None | Current update-check status |
 | POST | `/api/update/check` | None | Check GitHub for a release now |
 | GET | `/api/logs/stream` | None | Server-sent event stream of new logs |
@@ -205,16 +206,18 @@ endpoint sends `Allow: GET` on HTTP 405; the test endpoint sends `Allow: POST`.
 
 `GET /api/config` returns the configuration model from
 [`config.go`](../windows/internal/config/config.go). The saved MQTT password,
-telemetry webhook bearer token, and log webhook secret are returned as empty
-strings. The `/json` API key remains present, so treat the response as sensitive.
+telemetry webhook bearer token, log webhook secret and PKCS#12 password
+(`tls.pkcs12_password`) are returned as empty strings. The `/json` API key remains present, so treat the response as sensitive.
 
 `POST /api/config` accepts a partial object. Omitted fields retain their saved
 values, including omitted fields inside nested objects. Empty strings for the
-three secrets listed above also retain their saved values, so an empty string
-never clears a secret.
+secrets listed above also retain their saved values, so an empty string
+never clears a secret. A blank `tls.pkcs12_password` is kept only while
+`tls.pkcs12_file` is unchanged, so a password never follows a different file.
 
 To clear a saved secret, list it in `clear_secrets`. The allowed names are
-`mqtt.password`, `telemetry_webhook.bearer_token`, and `webhook.secret`;
+`mqtt.password`, `telemetry_webhook.bearer_token`, `webhook.secret`, and
+`tls.pkcs12_password`;
 listing a name twice is harmless. `clear_secrets` can be combined with other
 changes in the same request:
 

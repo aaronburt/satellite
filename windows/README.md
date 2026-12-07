@@ -143,6 +143,7 @@ formats, authentication, and PowerShell/Go examples.
 | `json_enabled` | `false` | Enable the last-snapshot JSON endpoint |
 | `check_updates` | `false` | Enable background GitHub release checks |
 | `telemetry_webhook.enabled` | `false` | Send state snapshots to an HTTP endpoint |
+| `tls.pkcs12_file` / `tls.client_cert_file` | Empty | Client certificate for [mutual TLS](../docs/mqtt-and-webhooks.md#mutual-tls-windows-and-linux) on MQTT over TLS and both webhooks; `tls.ca_file` adds a private CA |
 | `webhook.enabled` | `false` | Send application log events to an HTTP endpoint |
 
 CPU, memory, and network telemetry are enabled by default. Other sensors,

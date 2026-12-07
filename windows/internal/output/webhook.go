@@ -19,6 +19,7 @@ import (
 	"satellite/internal/diagnostics"
 	"satellite/internal/logger"
 	"satellite/internal/telemetry"
+	"satellite/internal/tlsconf"
 )
 
 // WebhookPayload is the JSON body POSTed to the telemetry webhook. The
@@ -149,7 +150,7 @@ func (w *Webhook) deliver(url, token string, payload WebhookPayload, snap teleme
 		stats.Attempt()
 		payload.State = payload.State.ApplyPrivacy()
 		snap = snap.ApplyPrivacy()
-		err := send(w.ctx, w.client, url, token, payload)
+		err := w.sendOnce(url, token, payload)
 		if err == nil {
 			stats.Published()
 			w.recordSuccess(url, snap)
@@ -365,7 +366,25 @@ func send(ctx context.Context, client *http.Client, url, bearerToken string, pay
 }
 
 // SendTest POSTs a single snapshot right away, ignoring change detection.
-func SendTest(wh config.TelemetryWebhookConfig, nodeID string, snap telemetry.Snapshot) error {
-	client := &http.Client{Timeout: 10 * time.Second}
+func SendTest(wh config.TelemetryWebhookConfig, tlsCfg config.TLSConfig, nodeID string, snap telemetry.Snapshot) error {
+	client, err := tlsconf.HTTPClient(10*time.Second, tlsCfg)
+	if err != nil {
+		return err
+	}
 	return Send(client, wh.URL, wh.BearerToken, BuildPayload(nodeID, snap, time.Now()))
+}
+
+// sendOnce makes one attempt. The client certificate and CA come from the
+// current configuration on every attempt, so changed settings and renewed
+// files apply to retries too. Without TLS settings the plain client is used.
+func (w *Webhook) sendOnce(url, token string, payload WebhookPayload) error {
+	client := w.client
+	if tlsCfg := w.getConfig().TLS; !tlsCfg.IsZero() {
+		c, err := tlsconf.HTTPClient(w.client.Timeout, tlsCfg)
+		if err != nil {
+			return fmt.Errorf("TLS settings: %w", err)
+		}
+		client = c
+	}
+	return send(w.ctx, client, url, token, payload)
 }

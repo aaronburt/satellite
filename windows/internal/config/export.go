@@ -61,6 +61,7 @@ type ExportData struct {
 	UpdateRepo                string           `json:"update_repo,omitempty"`
 
 	TelemetryWebhook TelemetryWebhookConfig `json:"telemetry_webhook"`
+	TLS              TLSConfig              `json:"tls"`
 }
 
 type ExportEnvelope struct {
@@ -138,6 +139,7 @@ func ExportConfig(cfg Config, passphrase string) ([]byte, error) {
 		UpdateRepo:                cfg.UpdateRepo,
 
 		TelemetryWebhook: cfg.TelemetryWebhook,
+		TLS:              cfg.TLS,
 	}
 
 	trimmedPass := strings.TrimSpace(passphrase)
@@ -299,6 +301,7 @@ func ImportConfig(raw []byte, opts ImportOptions) (ImportResult, error) {
 		UpdateRepo:                data.UpdateRepo,
 
 		TelemetryWebhook: data.TelemetryWebhook,
+		TLS:              data.TLS,
 	}
 
 	if err := cfg.SensorThresholds.Validate(); err != nil {

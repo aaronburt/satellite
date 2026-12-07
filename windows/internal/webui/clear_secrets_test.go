@@ -12,12 +12,13 @@ func configWithSecrets() config.Config {
 	cfg.MQTT.Password = "mqtt-pass-xyz"
 	cfg.TelemetryWebhook.BearerToken = "tw-token-xyz"
 	cfg.Webhook.Secret = "log-secret-xyz"
+	cfg.TLS = config.TLSConfig{PKCS12File: "client.p12", PKCS12Password: "p12-pass-xyz"}
 	return cfg
 }
 
 func assertNoSecrets(t *testing.T, body []byte) {
 	t.Helper()
-	for _, s := range []string{"mqtt-pass-xyz", "tw-token-xyz", "log-secret-xyz", "new-pass"} {
+	for _, s := range []string{"mqtt-pass-xyz", "tw-token-xyz", "log-secret-xyz", "p12-pass-xyz", "new-pass"} {
 		if strings.Contains(string(body), s) {
 			t.Errorf("response leaked %q: %s", s, body)
 		}
@@ -32,6 +33,7 @@ func TestClearSecretsClearsEachSecretIndividually(t *testing.T) {
 		{"mqtt.password", func(c config.Config) string { return c.MQTT.Password }},
 		{"telemetry_webhook.bearer_token", func(c config.Config) string { return c.TelemetryWebhook.BearerToken }},
 		{"webhook.secret", func(c config.Config) string { return c.Webhook.Secret }},
+		{"tls.pkcs12_password", func(c config.Config) string { return c.TLS.PKCS12Password }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

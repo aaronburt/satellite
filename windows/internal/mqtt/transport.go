@@ -13,9 +13,13 @@ import (
 
 	"github.com/gorilla/websocket"
 	"satellite/internal/config"
+	"satellite/internal/tlsconf"
 )
 
-func dialBroker(ctx context.Context, cfg config.MQTTConfig, timeout time.Duration) (net.Conn, error) {
+// dialBroker opens the transport to the broker. tlsCfg adds the client
+// certificate and extra CA used by ssl:// and wss:// brokers; it is ignored for
+// the plain ones, and a broken setting is an error only when it would be used.
+func dialBroker(ctx context.Context, cfg config.MQTTConfig, tlsCfg config.TLSConfig, timeout time.Duration) (net.Conn, error) {
 	address := strings.TrimSpace(cfg.Broker)
 	if !strings.Contains(address, "://") {
 		address = "tcp://" + address
@@ -29,7 +33,12 @@ func dialBroker(ctx context.Context, cfg config.MQTTConfig, timeout time.Duratio
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	tlsConfig := &tls.Config{InsecureSkipVerify: cfg.InsecureTLS}
+	var tlsConfig *tls.Config
+	if secure := u.Scheme == "wss" || u.Scheme == "ssl" || u.Scheme == "tls" || u.Scheme == "mqtts"; secure {
+		if tlsConfig, err = tlsconf.ClientConfig(tlsCfg, cfg.InsecureTLS); err != nil {
+			return nil, fmt.Errorf("TLS settings: %w", err)
+		}
+	}
 	switch u.Scheme {
 	case "ws", "wss":
 		d := websocket.Dialer{HandshakeTimeout: timeout, Subprotocols: []string{"mqtt"}, TLSClientConfig: tlsConfig}

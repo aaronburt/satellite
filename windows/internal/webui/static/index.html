@@ -1697,6 +1697,49 @@ a{color:var(--accent-text);text-underline-offset:3px}
                   <p id="lw-test-result" class="settings-result" role="status" aria-live="polite"></p>
                 </div>
               </div>
+
+              <div class="config-card">
+                <div class="card-head">
+                  <h3 class="card-title">Secure connection (mutual TLS)</h3>
+                </div>
+                <p class="field-hint">Present a client certificate to servers that require one, such as a broker or reverse proxy in front of Home Assistant. It applies to MQTT over ssl:// or wss://, the telemetry webhook and the log webhook. Enter the full path to each file. Files are read each time a connection is made, so a renewed certificate is picked up without a restart. Save the settings to apply them to the live connections.</p>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="tls_p12">Client certificate bundle (.p12 or .pfx)</label>
+                    <input class="mono" id="tls_p12" placeholder="C:\Certs\satellite.p12" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="tls_p12_pass">Bundle password</label>
+                    <div class="input-with-action">
+                      <input type="password" class="mono" id="tls_p12_pass" placeholder="Leave blank to keep current" autocomplete="new-password">
+                      <button type="button" class="input-btn" data-click="togglePassVis" data-arg="tls_p12_pass" title="Show / Hide Password" aria-label="Show / Hide Password">
+                        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p class="field-hint">Or use a PEM certificate and unencrypted key instead of a bundle (not both).</p>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="tls_cert">Client certificate (PEM)</label>
+                    <input class="mono" id="tls_cert" placeholder="/etc/satellite/client.pem" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="tls_key">Client private key (PEM)</label>
+                    <input class="mono" id="tls_key" placeholder="/etc/satellite/client.key" autocomplete="off">
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="tls_ca">Extra trusted CA certificates (PEM, optional)</label>
+                  <input class="mono" id="tls_ca" placeholder="/etc/satellite/ca.pem" autocomplete="off">
+                  <p class="field-hint">Trusted in addition to the system roots, for a private CA or a self-signed server. It never replaces them.</p>
+                </div>
+                <div class="config-test">
+                  <button type="button" id="btn-test-tls" class="btn-secondary">Check certificate files</button>
+                  <p class="field-hint">Loads the files entered above and shows the certificate's subject and expiry. It does not connect anywhere or save anything.</p>
+                  <p id="tls-test-result" class="settings-result" role="status" aria-live="polite"></p>
+                </div>
+              </div>
             </section>
             <section class="settings-section" id="settings-sensors" aria-labelledby="settings-sensors-title">
               <header tabindex="-1"><h2 id="settings-sensors-title">Sensors</h2><p class="settings-section-intro">Choose which readings Satellite publishes. Privacy groups explain what each choice can reveal.</p></header>
@@ -2985,6 +3028,12 @@ async function loadConfig() {
     $('lw_url').value = lw.url || '';
     $('lw_level').value = normalizeLogLevel(lw.min_level);
     $('lw_secret').value = '';
+    const tlsCfg = cfg.tls || {};
+    $('tls_p12').value = tlsCfg.pkcs12_file || '';
+    $('tls_p12_pass').value = '';
+    $('tls_cert').value = tlsCfg.client_cert_file || '';
+    $('tls_key').value = tlsCfg.client_key_file || '';
+    $('tls_ca').value = tlsCfg.ca_file || '';
 
     loadThresholds(cfg.sensor_thresholds);
     currentExpose = cfg.expose || {};
@@ -3190,6 +3239,45 @@ $('btn-test-lw').onclick = () => testSettingsConnection('btn-test-lw', 'lw-test-
   secret: $('lw_secret').value,
 }, 'Sending test event…', 'Webhook accepted the test event. Test only; no settings were saved.', 'Could not send the event. Check the webhook URL and bearer secret, then test again.');
 
+$('btn-test-tls').onclick = async () => {
+  const button = $('btn-test-tls');
+  if (button.disabled) return;
+  button.disabled = true;
+  showMessage('Checking certificate files…', false, 'tls-test-result');
+  try {
+    const res = await authFetch('/api/test-tls', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(readTLS()),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) throw new Error(result.error || 'Server returned ' + res.status);
+    const info = result.info || {};
+    const parts = [];
+    if (info.has_client_cert) {
+      parts.push('Client certificate ' + (info.subject || 'loaded') + (info.not_after ? ', ' + (info.expired ? 'expired ' : 'valid until ') + new Date(info.not_after).toLocaleDateString() : '') + '.');
+    } else {
+      parts.push('No client certificate configured.');
+    }
+    if (info.extra_cas) parts.push(info.extra_cas + ' extra CA certificate' + (info.extra_cas === 1 ? '' : 's') + ' loaded.');
+    showMessage(parts.join(' ') + ' Test only; no settings were saved.', !!info.expired, 'tls-test-result');
+  } catch (err) {
+    showMessage('Could not load the certificate files. Details: ' + err.message, true, 'tls-test-result');
+  } finally {
+    button.disabled = false;
+  }
+};
+
+function readTLS() {
+  return {
+    pkcs12_file: $('tls_p12').value.trim(),
+    pkcs12_password: $('tls_p12_pass').value,
+    client_cert_file: $('tls_cert').value.trim(),
+    client_key_file: $('tls_key').value.trim(),
+    ca_file: $('tls_ca').value.trim(),
+  };
+}
+
 $('cfg-form').onsubmit = async (e) => {
   e.preventDefault();
   if (settingsSaving || !savedSettings) return;
@@ -3259,6 +3347,7 @@ $('cfg-form').onsubmit = async (e) => {
     api_key: $('api_key').value.trim(),
     check_updates: $('check_updates').checked,
     auto_update: $('auto_update').checked,
+    tls: readTLS(),
     telemetry_webhook: {
       enabled: $('tw_enabled').checked,
       url: $('tw_url').value.trim(),
@@ -3286,7 +3375,7 @@ $('cfg-form').onsubmit = async (e) => {
     const result = await res.json();
     if (res.ok && result.success) {
       currentExpose = newExpose;
-      ['pass', 'tw_token', 'lw_secret'].forEach(id => { $(id).value = ''; $(id).type = 'password'; });
+      ['pass', 'tw_token', 'lw_secret', 'tls_p12_pass'].forEach(id => { $(id).value = ''; $(id).type = 'password'; });
       captureSavedSettings();
       if (result.listen && result.listen.moved) {
         moveToNewAddress(result.listen);
@@ -3598,11 +3687,11 @@ function discardChanges() {
     $(field.id).value = field.value;
     $(field.id).checked = field.checked;
   });
-  ['pass', 'tw_token', 'lw_secret'].forEach(id => { $(id).type = 'password'; });
+  ['pass', 'tw_token', 'lw_secret', 'tls_p12_pass'].forEach(id => { $(id).type = 'password'; });
   renderThumbnailDisplays(connectedThumbnailDisplays, savedSettings.displays);
   updateThumbnailDisplayMode();
   updateBindWarning();
-  ['mqtt-test-result', 'tw-test-result', 'lw-test-result'].forEach(id => { $(id).textContent = ''; });
+  ['mqtt-test-result', 'tw-test-result', 'lw-test-result', 'tls-test-result'].forEach(id => { $(id).textContent = ''; });
   setFormDirty(false);
   showMessage('Changes discarded. Saved settings restored.', false);
   if (activeTab === 'settings' && $('exp-icue-rgb').checked) startICUESDKCheck();

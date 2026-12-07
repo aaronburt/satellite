@@ -11,6 +11,7 @@ require (
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 	github.com/mochi-mqtt/server/v2 v2.7.9
 	golang.org/x/sys v0.30.0
+	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
 require (
@@ -33,5 +34,6 @@ require (
 	github.com/sergeymakinen/go-ico v1.0.0-beta.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/tadvi/systray v0.0.0-20190226123456-11a2b8fa57af // indirect
+	golang.org/x/crypto v0.35.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
