@@ -125,16 +125,7 @@ func (t *Tray) statusUpdater(ctx context.Context) {
 			return
 		case <-ticker.C:
 			t.refreshPrivacy()
-			status := t.mqttClient.Status()
-			title := fmt.Sprintf("MQTT: %s", status)
-			switch status {
-			case mqtt.StatusConnected:
-				title = "MQTT: Connected"
-			case mqtt.StatusConnecting:
-				title = "MQTT: Connecting"
-			case mqtt.StatusDisconnected:
-				title = "MQTT: Disconnected"
-			}
+			title := StatusTitle(t.server.ReportingStatus())
 			t.setTitle(t.statusItem, title)
 
 			if t.server.IsWebUIEnabled() && t.server.IsRunning() {

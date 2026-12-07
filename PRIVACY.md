@@ -22,7 +22,11 @@ configure. The word "telemetry" in the app means these device readings.
   optional log webhook. Logs can include device names, connection details,
   notification contents, and remote commands. Both desktop webhooks are off by
   default. Android uses one of MQTT, a webhook or the Home Assistant API; desktop can
-  use both MQTT and a webhook.
+  use MQTT, a webhook and the Home Assistant API together.
+- **Home Assistant (desktop):** with the mobile app transport on, readings go to the
+  Home Assistant address you enter, as sensors of one registered device. Your
+  long-lived access token is sent once, to register; afterwards only the
+  registration's private webhook id is used.
 - **Test buttons:** testing a connection or webhook contacts the destination you
   specify. A telemetry test sends real device readings.
 
@@ -157,7 +161,10 @@ credentials, or installation ID.
 ## Local storage and deletion
 
 Desktop settings are saved in `satellite/config.json` under your operating
-system's user configuration directory. This includes credentials in plaintext.
+system's user configuration directory. This includes credentials in plaintext,
+such as the Home Assistant access token and the password of a mutual TLS
+certificate bundle (the certificate files themselves stay where you keep them). The
+Home Assistant registration is saved beside it in `home_assistant.json`.
 Exported settings also contain credentials; exports are encrypted only if you
 provide a passphrase.
 

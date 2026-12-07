@@ -142,6 +142,7 @@ formats, authentication, and PowerShell/Go examples.
 | `port` / `webui_port` | `0` | HTTP port; zero selects an available port |
 | `json_enabled` | `false` | Enable the last-snapshot JSON endpoint |
 | `check_updates` | `false` | Enable background GitHub release checks |
+| `home_assistant.enabled` | `false` | Report to Home Assistant through its [mobile app integration](../docs/mqtt-and-webhooks.md#home-assistant-mobile-app-transport-windows-and-linux), no MQTT needed |
 | `telemetry_webhook.enabled` | `false` | Send state snapshots to an HTTP endpoint |
 | `tls.pkcs12_file` / `tls.client_cert_file` | Empty | Client certificate for [mutual TLS](../docs/mqtt-and-webhooks.md#mutual-tls-windows-and-linux) on MQTT over TLS and both webhooks; `tls.ca_file` adds a private CA |
 | `webhook.enabled` | `false` | Send application log events to an HTTP endpoint |

@@ -86,6 +86,16 @@ type TelemetryWebhookConfig struct {
 	MinIntervalSec int    `json:"min_interval_sec,omitempty"`
 }
 
+// HomeAssistantConfig reports this computer to Home Assistant through its mobile
+// app integration, without MQTT. The access token is a long-lived token from the
+// user's Home Assistant profile; it is used once to register and never again.
+// Running it together with MQTT discovery makes every sensor appear twice.
+type HomeAssistantConfig struct {
+	Enabled     bool   `json:"enabled"`
+	URL         string `json:"url"`
+	AccessToken string `json:"access_token,omitempty"`
+}
+
 // TLSConfig holds the optional mutual-TLS material used for every outgoing
 // connection to a server of the user's own: MQTT over TLS or secure WebSocket,
 // the telemetry and log webhooks, and Home Assistant. Files are read when a
@@ -132,6 +142,8 @@ type Config struct {
 	TelemetryWebhook TelemetryWebhookConfig `json:"telemetry_webhook"`
 
 	TLS TLSConfig `json:"tls"`
+
+	HomeAssistant HomeAssistantConfig `json:"home_assistant"`
 }
 
 func (c Config) LockCooldownSeconds() int {

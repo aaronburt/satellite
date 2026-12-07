@@ -38,6 +38,20 @@ PEM file under **Secure connection (mutual TLS)**; the same card configures a
 client certificate. Errors starting "TLS settings" mean a configured file could
 not be used (see [mutual TLS](mqtt-and-webhooks.md#mutual-tls-windows-and-linux)).
 
+## Home Assistant mobile app transport (desktop)
+
+- **"Home Assistant refused the access token"**: the token is only used to register. Create a
+  new long-lived token on your profile page and save it, then test again on the Diagnostics tab.
+- **"Mobile App integration is not loaded"**: add the *Mobile App* integration, or restore
+  `default_config`.
+- **Every sensor appears twice**: MQTT discovery and the mobile app transport are both on.
+  Switch one off. Delete the unwanted entities in Home Assistant by hand; Satellite cannot
+  remove entities it did not create through this API.
+- **A new device appears after deleting the old one**: expected. Deleting the device under
+  *Settings > Devices & services > Mobile App* makes the agent register again. Deleting
+  `home_assistant.json` has the same effect, and the old device stays until you remove it.
+- Sensors that stay "unknown" at first fill in on the next report, within a heartbeat.
+
 ## Connected, but Home Assistant has no entities
 
 - Confirm Home Assistant's MQTT integration uses the same broker and listens to

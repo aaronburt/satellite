@@ -32,6 +32,12 @@ func (e *StatusError) Error() string {
 	return "webhook returned status " + strconv.Itoa(e.Code)
 }
 
+// StatusErrorFor builds the error for a response outside 2xx, carrying its
+// Retry-After so RetryDelay can honour it.
+func StatusErrorFor(resp *http.Response) *StatusError {
+	return &StatusError{Code: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
+}
+
 // IsRetryable reports whether a failed delivery is worth retrying. Network
 // failures and timeouts, 408, 425, 429 and 5xx are retryable; any other
 // status (bad URL, auth failure, 4xx) is permanent.

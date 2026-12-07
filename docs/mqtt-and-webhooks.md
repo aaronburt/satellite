@@ -606,6 +606,75 @@ Older Android versions cannot read PKCS#12 files that use newer ciphers; if the
 import fails with "not a PKCS#12 file" for a file you know is valid, re-export
 it with `-keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1`.
 
+## Home Assistant mobile app transport (Windows and Linux)
+
+The desktop agent can report straight to Home Assistant without a broker, through the
+**mobile app integration** that the official companion apps and the Android app use.
+It registers as a real **device** with its sensors grouped under it, with stable unique
+ids, so entities can be renamed, put in areas, keep their history and survive Home
+Assistant restarts. Turn it on in Settings under **Home Assistant (mobile app, no MQTT
+needed)** or with the `home_assistant` object (`enabled`, `url`, `access_token`). You need
+the URL and a
+[long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile);
+the Mobile App integration is part of `default_config`.
+
+It runs **alongside** whatever else is configured. Use it **or** MQTT discovery for Home
+Assistant, not both, or every sensor appears twice; a webhook or MQTT without discovery is
+fine next to it.
+
+How it works (the same protocol as [Android](#home-assistant-api-transport-android)):
+
+1. **Registration, once.** `POST <url>/api/mobile_app/registrations` with the token, the
+   node ID as `device_id`, the host name as device name, the app version and OS.
+   Home Assistant replies with a `webhook_id` (and a `cloudhook_url` for Home Assistant
+   Cloud). They are saved in `home_assistant.json` next to `config.json`, readable only by
+   your user, and the token is never needed again. Settings saves cannot lose the file.
+2. **Sensors.** Each enabled reading is created once with `register_sensor` using its key as
+   unique id. All states then travel in one `update_sensor_states` request to
+   `<url>/api/webhook/<webhook_id>`, which needs no token. Home Assistant answering
+   `not_registered` for a sensor (one you switched on later) makes the agent register it.
+3. **Keeping in step.** The first report of each run sends `update_registration` and
+   registers every sensor again, so a changed unit or name reaches Home Assistant.
+4. **Recovery.** If Home Assistant no longer has the registration (device deleted, `404`,
+   `410` or an empty `200`), the agent registers again once. A URL change registers with the new
+   instance; a trailing slash or `/api` does not. A cloudhook is the fallback when the
+   instance itself cannot be reached.
+
+Reports are sent when a reading changes noticeably, when the heartbeat (default 60 s) is due,
+or when you change settings or switch a sensor on. A failed report is retried with the
+[webhook recovery policy](#delivery-recovery) (a revoked token or a rejected entity is not
+retried), and only the newest snapshot is kept. Every call applies the
+[mutual TLS](#mutual-tls-windows-and-linux) settings, registration included. The **Diagnostics**
+tab shows its health and can test the token and integration without registering anything
+(`POST /api/test-home-assistant`).
+
+| Entity | Unique id | Notes |
+| --- | --- | --- |
+| CPU, memory | `cpu`, `memory_percent`, `memory_used` | |
+| Network | `network_rx`, `network_tx` | kB/s |
+| Uptime | `uptime` | hours |
+| Presence | `user_idle`, `user_active` | |
+| Session | `session_locked` | `lock` class: ON means unlocked |
+| Devices | `microphone`, `webcam`, `fullscreen`, `display_state`, `audio_output` | |
+| Theme, IP, Wi-Fi | `system_theme`, `local_ip`, `wifi_ssid`, `wifi_signal` | |
+| Battery | `battery`, `power_plugged` | only on computers with a battery |
+| Active window | `active_window`, `window_title` | |
+| Reboot | `update_pending` | |
+| Media | `media_status` | state plus title, artist, album and app as attributes |
+| Drives | `drive_<mount>_pct` | one per drive, e.g. `drive_c_pct` |
+| GPUs | `gpu_<n>_usage`, `_mem_pct`, `_mem_used`, `_temp`, `_power` | |
+
+Only sensors you have switched on, that the computer supports and that have a value are
+sent; nothing is ever reported as `unavailable` or `unknown`, which Home Assistant reserves.
+During a [privacy pause](../windows/README.md#quick-privacy-pause) the sensitive sensors
+stop updating and keep their last value in Home Assistant. These need **MQTT** because the
+mobile app API cannot create them: the media player, screen thumbnails, the lock, display
+sleep and media buttons, and the device summary.
+
+The status pill and the tray now summarise **every output that is switched on** (MQTT,
+Home Assistant, telemetry webhook), so a computer that reports only to Home Assistant is no
+longer shown as disconnected from a broker it does not use.
+
 ## Mutual TLS (Windows and Linux)
 
 The **Secure connection (mutual TLS)** card in Settings, or the `tls` object in

@@ -1569,7 +1569,7 @@ a{color:var(--accent-text);text-underline-offset:3px}
         <form id="cfg-form">
           <fieldset id="settings-fields" class="settings-fields" aria-label="Device configuration" disabled>
             <section class="settings-section" id="settings-reporting" aria-labelledby="settings-reporting-title">
-              <header tabindex="-1"><h2 id="settings-reporting-title">Reporting</h2><p class="settings-section-intro">Choose MQTT, a telemetry webhook, or both. The log webhook is a separate output.</p></header>
+              <header tabindex="-1"><h2 id="settings-reporting-title">Reporting</h2><p class="settings-section-intro">Choose MQTT, Home Assistant directly, a telemetry webhook, or a combination. The log webhook is a separate output.</p></header>
               <div class="config-card">
                 <div class="card-head">
                   <h3 class="card-title">MQTT &amp; Home Assistant</h3>
@@ -1624,6 +1624,37 @@ a{color:var(--accent-text);text-underline-offset:3px}
                   <button type="button" id="btn-test" class="btn-secondary">Test broker connection</button>
                   <p class="field-hint">Tests the address and credentials entered above without saving.</p>
                   <p id="mqtt-test-result" class="settings-result" role="status" aria-live="polite"></p>
+                </div>
+              </div>
+
+              <div class="config-card">
+                <div class="card-head">
+                  <h3 class="card-title">Home Assistant (mobile app, no MQTT needed)</h3>
+                </div>
+                <div class="field">
+                  <label class="toggle-item"><input type="checkbox" id="ha_enabled"><span>Report this computer straight to Home Assistant</span></label>
+                  <p class="field-hint">Satellite registers as a device through Home Assistant's Mobile App integration, the way the official apps do, with its sensors grouped under it. They keep their history, can be renamed and survive Home Assistant restarts. It needs no broker. Use this <strong>or</strong> MQTT discovery for Home Assistant, not both, or every sensor appears twice.</p>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="ha_url">Home Assistant URL</label>
+                    <input class="mono" id="ha_url" placeholder="https://homeassistant.local:8123" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="ha_token">Long-lived access token</label>
+                    <div class="input-with-action">
+                      <input type="password" class="mono" id="ha_token" placeholder="Leave blank to keep current" autocomplete="new-password">
+                      <button type="button" class="input-btn" data-click="togglePassVis" data-arg="ha_token" title="Show / Hide Token" aria-label="Show / Hide Token">
+                        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p class="field-hint">Create the token on your Home Assistant profile page, under Security. It is used once, to register this computer, and never again; after that Satellite only uses the registration's private webhook. Prefer an https URL, because the token travels once. Sensors Home Assistant cannot create this way (media player, screen thumbnails, controls and the device summary) still need MQTT. Mutual TLS settings below apply to every call.</p>
+                <div class="config-test">
+                  <button type="button" id="btn-test-ha" class="btn-secondary">Test Home Assistant connection</button>
+                  <p class="field-hint">Checks the address, token and Mobile App integration without registering anything or saving.</p>
+                  <p id="ha-test-result" class="settings-result" role="status" aria-live="polite"></p>
                 </div>
               </div>
 
@@ -2342,16 +2373,22 @@ function updateSensorGraph(parts, s, telemetry) {
   parts.area.setAttribute('points', `${points[0].split(',')[0]},40 ${points.join(' ')} ${points[points.length - 1].split(',')[0]},40`);
 }
 
+// The pill summarises every output that is switched on (see reportingStatus in
+// diagnostics.go), so a computer that reports only to Home Assistant or a webhook
+// is not shown as disconnected from a broker it does not use.
 function setStatusBadge(status) {
   const dot = $('dot');
   const txt = $('status-text');
   dot.className = 'status-dot';
-  if (status === 'Connected') {
+  if (status === 'connected') {
     dot.classList.add('online');
     txt.innerText = 'connected';
-  } else if (status === 'Connecting') {
+  } else if (status === 'connecting') {
     dot.classList.add('connecting');
     txt.innerText = 'connecting';
+  } else if (status === 'none') {
+    dot.classList.add('offline');
+    txt.innerText = 'no output set up';
   } else {
     dot.classList.add('offline');
     txt.innerText = 'disconnected';
@@ -2371,6 +2408,12 @@ let latestConnections = null;
 let diagnosticsCapturedAt = null;
 const diagnosticCards = {};
 const diagnosticTests = new Set();
+const DIAGNOSTIC_TITLES = { mqtt: 'MQTT broker', home_assistant: 'Home Assistant (mobile app)', telemetry_webhook: 'Telemetry webhook' };
+const DIAGNOSTIC_NOTES = {
+  mqtt: 'Sent updates have left Satellite, but the broker does not acknowledge them. Check Home Assistant to confirm they arrived.',
+  home_assistant: 'Home Assistant confirms each update, so a delivered report has reached it. Reporting can wait until a change or heartbeat is due.',
+  telemetry_webhook: 'A successful HTTP response means the receiver accepted the snapshot. Reporting can wait until a change or heartbeat is due.',
+};
 const DIAGNOSTIC_LABELS = {
   disabled: 'Off', unavailable: 'Unavailable', unconfigured: 'Needs setup',
   waiting: 'Waiting for first report', connecting: 'Connecting', connected: 'Connected',
@@ -2388,24 +2431,22 @@ function buildDiagnosticCard(kind) {
   const card = document.createElement('article');
   card.className = 'diagnostic-card';
   const heading = document.createElement('h2');
-  heading.textContent = kind === 'mqtt' ? 'MQTT broker' : 'Telemetry webhook';
+  heading.textContent = DIAGNOSTIC_TITLES[kind];
   card.appendChild(heading);
   const status = document.createElement('span');
   card.appendChild(status);
   const note = document.createElement('p');
   note.className = 'diagnostics-note';
-  note.textContent = kind === 'mqtt'
-    ? 'Sent updates have left Satellite, but the broker does not acknowledge them. Check Home Assistant to confirm they arrived.'
-    : 'A successful HTTP response means the receiver accepted the snapshot. Reporting can wait until a change or heartbeat is due.';
+  note.textContent = DIAGNOSTIC_NOTES[kind];
   card.appendChild(note);
   const stats = document.createElement('dl');
   stats.className = 'diagnostic-stats';
   const fields = {};
   const labels = {
     attempts: kind === 'mqtt' ? 'Connection attempts' : 'Delivery attempts',
-    publishes: kind === 'mqtt' ? 'Telemetry updates sent' : 'Snapshots accepted', failures: 'Failures',
+    publishes: kind === 'mqtt' ? 'Telemetry updates sent' : kind === 'home_assistant' ? 'Reports delivered' : 'Snapshots accepted', failures: 'Failures',
     ...(kind === 'mqtt' ? { reconnects: 'Reconnects', last_connected: 'Last connected', last_disconnected: 'Last disconnected' } : {}),
-    last_attempt: 'Last attempt', last_published: kind === 'mqtt' ? 'Last update sent' : 'Last snapshot accepted', next_retry: 'Next retry', since: 'Tracking since',
+    last_attempt: 'Last attempt', last_published: kind === 'mqtt' ? 'Last update sent' : kind === 'home_assistant' ? 'Last report delivered' : 'Last snapshot accepted', next_retry: 'Next retry', since: 'Tracking since',
   };
   Object.entries(labels).forEach(([key, label]) => {
     const group = document.createElement('div');
@@ -2426,7 +2467,7 @@ function buildDiagnosticCard(kind) {
   button.className = 'cmd-btn';
   button.dataset.click = 'testDiagnostic';
   button.dataset.arg = kind;
-  button.textContent = kind === 'mqtt' ? 'Test broker connection' : 'Send test snapshot';
+  button.textContent = { mqtt: 'Test broker connection', home_assistant: 'Test Home Assistant connection', telemetry_webhook: 'Send test snapshot' }[kind];
   card.appendChild(button);
   const result = document.createElement('p');
   result.className = 'diagnostic-test-result';
@@ -2510,7 +2551,7 @@ function renderDiagnostics(connections) {
   latestConnections = connections;
   diagnosticsCapturedAt = new Date().toISOString();
   $('diagnostics-updated').textContent = 'Updated ' + diagnosticTime(diagnosticsCapturedAt);
-  ['mqtt', 'telemetry_webhook'].forEach(kind => {
+  ['mqtt', 'home_assistant', 'telemetry_webhook'].forEach(kind => {
     const data = connections[kind];
     if (!data) return;
     const card = diagnosticCards[kind] || (diagnosticCards[kind] = buildDiagnosticCard(kind));
@@ -2549,7 +2590,7 @@ async function testDiagnostic(kind) {
   diagnosticTests.add(kind);
   const testedSince = card.trackingSince;
   card.button.disabled = true;
-  card.result.textContent = kind === 'mqtt' ? 'Testing saved broker settings...' : 'Sending the latest telemetry snapshot...';
+  card.result.textContent = { mqtt: 'Testing saved broker settings...', home_assistant: 'Checking Home Assistant...', telemetry_webhook: 'Sending the latest telemetry snapshot...' }[kind];
   try {
     const res = await authFetch('/api/diagnostics/test', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transport: kind }),
@@ -2942,7 +2983,7 @@ async function poll() {
     }
     const data = await res.json();
     if (seq !== pollSeq) return;
-    setStatusBadge(data.mqtt_status);
+    setStatusBadge(data.reporting_status);
     renderDiagnostics(data.connections);
     renderPrivacy(data);
     if (data.update_status) {
@@ -3028,6 +3069,10 @@ async function loadConfig() {
     $('lw_url').value = lw.url || '';
     $('lw_level').value = normalizeLogLevel(lw.min_level);
     $('lw_secret').value = '';
+    const ha = cfg.home_assistant || {};
+    $('ha_enabled').checked = !!ha.enabled;
+    $('ha_url').value = ha.url || '';
+    $('ha_token').value = '';
     const tlsCfg = cfg.tls || {};
     $('tls_p12').value = tlsCfg.pkcs12_file || '';
     $('tls_p12_pass').value = '';
@@ -3229,6 +3274,11 @@ $('btn-test').onclick = () => testSettingsConnection('btn-test', 'mqtt-test-resu
   insecure_tls: $('insecure_tls').checked,
 }, 'Testing broker connection…', 'Broker connection successful. Test only; no settings were saved.', 'Could not connect. Check the broker address, credentials and TLS settings, then test again.');
 
+$('btn-test-ha').onclick = () => testSettingsConnection('btn-test-ha', 'ha-test-result', '/api/test-home-assistant', {
+  url: $('ha_url').value.trim(),
+  access_token: $('ha_token').value,
+}, 'Checking Home Assistant…', 'Home Assistant accepted the token and the Mobile App integration is loaded. Nothing was registered or saved.', 'Could not reach Home Assistant.');
+
 $('btn-test-tw').onclick = () => testSettingsConnection('btn-test-tw', 'tw-test-result', '/api/test-telemetry-webhook', {
   url: $('tw_url').value.trim(),
   bearer_token: $('tw_token').value,
@@ -3348,6 +3398,11 @@ $('cfg-form').onsubmit = async (e) => {
     check_updates: $('check_updates').checked,
     auto_update: $('auto_update').checked,
     tls: readTLS(),
+    home_assistant: {
+      enabled: $('ha_enabled').checked,
+      url: $('ha_url').value.trim(),
+      access_token: $('ha_token').value,
+    },
     telemetry_webhook: {
       enabled: $('tw_enabled').checked,
       url: $('tw_url').value.trim(),
@@ -3375,7 +3430,7 @@ $('cfg-form').onsubmit = async (e) => {
     const result = await res.json();
     if (res.ok && result.success) {
       currentExpose = newExpose;
-      ['pass', 'tw_token', 'lw_secret', 'tls_p12_pass'].forEach(id => { $(id).value = ''; $(id).type = 'password'; });
+      ['pass', 'tw_token', 'lw_secret', 'tls_p12_pass', 'ha_token'].forEach(id => { $(id).value = ''; $(id).type = 'password'; });
       captureSavedSettings();
       if (result.listen && result.listen.moved) {
         moveToNewAddress(result.listen);
@@ -3687,11 +3742,11 @@ function discardChanges() {
     $(field.id).value = field.value;
     $(field.id).checked = field.checked;
   });
-  ['pass', 'tw_token', 'lw_secret', 'tls_p12_pass'].forEach(id => { $(id).type = 'password'; });
+  ['pass', 'tw_token', 'lw_secret', 'tls_p12_pass', 'ha_token'].forEach(id => { $(id).type = 'password'; });
   renderThumbnailDisplays(connectedThumbnailDisplays, savedSettings.displays);
   updateThumbnailDisplayMode();
   updateBindWarning();
-  ['mqtt-test-result', 'tw-test-result', 'lw-test-result', 'tls-test-result'].forEach(id => { $(id).textContent = ''; });
+  ['mqtt-test-result', 'tw-test-result', 'lw-test-result', 'tls-test-result', 'ha-test-result'].forEach(id => { $(id).textContent = ''; });
   setFormDirty(false);
   showMessage('Changes discarded. Saved settings restored.', false);
   if (activeTab === 'settings' && $('exp-icue-rgb').checked) startICUESDKCheck();

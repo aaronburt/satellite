@@ -212,10 +212,11 @@ func TestConfigGetRedactsEverySecret(t *testing.T) {
 	cfg.Webhook.Secret = "log-secret-xyz"
 	cfg.TelemetryWebhook.BearerToken = "tw-token-xyz"
 	cfg.TLS = config.TLSConfig{PKCS12File: "client.p12", PKCS12Password: "p12-pass-xyz"}
+	cfg.HomeAssistant = config.HomeAssistantConfig{Enabled: true, URL: "http://ha.local:8123", AccessToken: "ha-token-xyz"}
 	_, base, token := startTestServer(t, cfg)
 
 	_, body := apiRequest(t, "GET", base+"/api/config", token, nil)
-	for _, secret := range []string{"mqtt-pass-xyz", "log-secret-xyz", "tw-token-xyz", "p12-pass-xyz"} {
+	for _, secret := range []string{"mqtt-pass-xyz", "log-secret-xyz", "tw-token-xyz", "p12-pass-xyz", "ha-token-xyz"} {
 		if strings.Contains(string(body), secret) {
 			t.Errorf("GET /api/config leaked %q", secret)
 		}

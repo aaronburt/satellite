@@ -62,6 +62,7 @@ type ExportData struct {
 
 	TelemetryWebhook TelemetryWebhookConfig `json:"telemetry_webhook"`
 	TLS              TLSConfig              `json:"tls"`
+	HomeAssistant    HomeAssistantConfig    `json:"home_assistant"`
 }
 
 type ExportEnvelope struct {
@@ -140,6 +141,7 @@ func ExportConfig(cfg Config, passphrase string) ([]byte, error) {
 
 		TelemetryWebhook: cfg.TelemetryWebhook,
 		TLS:              cfg.TLS,
+		HomeAssistant:    cfg.HomeAssistant,
 	}
 
 	trimmedPass := strings.TrimSpace(passphrase)
@@ -302,6 +304,7 @@ func ImportConfig(raw []byte, opts ImportOptions) (ImportResult, error) {
 
 		TelemetryWebhook: data.TelemetryWebhook,
 		TLS:              data.TLS,
+		HomeAssistant:    data.HomeAssistant,
 	}
 
 	if err := cfg.SensorThresholds.Validate(); err != nil {
