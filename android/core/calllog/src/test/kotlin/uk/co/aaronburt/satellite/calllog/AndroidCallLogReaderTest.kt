@@ -2,6 +2,7 @@ package uk.co.aaronburt.satellite.calllog
 
 import android.Manifest
 import android.content.ContentProvider
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -64,9 +65,9 @@ class FakeCallLogProvider : ContentProvider() {
     ): Cursor {
         queries += queryArgs ?: Bundle()
         if (denied) throw SecurityException("READ_CALL_LOG revoked")
-        val selection = queryArgs?.getString("android:query-arg-sql-selection").orEmpty()
-        val args = queryArgs?.getStringArray("android:query-arg-sql-selection-arguments").orEmpty()
-        val byDate = queryArgs?.getString("android:query-arg-sql-sort-order")?.startsWith("date") == true
+        val selection = queryArgs?.getString(ContentResolver.QUERY_ARG_SQL_SELECTION).orEmpty()
+        val args = queryArgs?.getStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS).orEmpty()
+        val byDate = queryArgs?.getString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER)?.startsWith("date") == true
         val matching = when {
             selection.startsWith("_id >") -> rows.filter { it.id > args[0].toLong() }
             selection.contains("is_read") -> rows.filter { it.type == args[0].toInt() && it.read == 0 }
@@ -82,9 +83,9 @@ class FakeCallLogProvider : ContentProvider() {
         uri,
         p,
         Bundle().apply {
-            putString("android:query-arg-sql-selection", s)
-            putStringArray("android:query-arg-sql-selection-arguments", a)
-            putString("android:query-arg-sql-sort-order", o)
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, s)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, a)
+            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, o)
         },
         null,
     )
@@ -227,10 +228,10 @@ class AndroidCallLogReaderTest {
         reader.callsAfter(7, limit = 5)
 
         val query = FakeCallLogProvider.queries.single()
-        assertEquals("_id > ?", query.getString("android:query-arg-sql-selection"))
-        assertEquals(listOf("7"), query.getStringArray("android:query-arg-sql-selection-arguments")!!.toList())
-        assertEquals("_id DESC", query.getString("android:query-arg-sql-sort-order"))
-        assertEquals(5, query.getInt("android:query-arg-limit"))
+        assertEquals("_id > ?", query.getString(ContentResolver.QUERY_ARG_SQL_SELECTION))
+        assertEquals(listOf("7"), query.getStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS)!!.toList())
+        assertEquals("_id DESC", query.getString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER))
+        assertEquals(5, query.getInt(ContentResolver.QUERY_ARG_LIMIT))
     }
 
     // --- summary ---
