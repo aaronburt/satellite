@@ -39,7 +39,7 @@ import uk.co.aaronburt.satellite.testing.setBattery
 /** Answers [add] with whatever the test hands it, and counts the calls. */
 private class FakeInstaller : ControlButtonsInstaller {
     var calls = 0
-    var answer = CompletableDeferred(ControlButtonsResult.Done(created = 3, alreadyThere = 0))
+    var answer = CompletableDeferred<ControlButtonsResult>(ControlButtonsResult.Done(created = 3, alreadyThere = 0))
 
     override suspend fun add(): ControlButtonsResult {
         calls++
@@ -246,7 +246,7 @@ class EntitiesViewModelTest {
         assertTrue(card.message!!.contains("administrator"))
         assertFalse(card.busy)
 
-        installer.answer = CompletableDeferred(ControlButtonsResult.Done(created = 0, alreadyThere = 1))
+        installer.answer = CompletableDeferred<ControlButtonsResult>(ControlButtonsResult.Done(0, 1))
         vm.onAddButtons()
         runCurrent()
         assertEquals(2, installer.calls)
