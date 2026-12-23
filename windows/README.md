@@ -144,7 +144,7 @@ formats, authentication, and PowerShell/Go examples.
 | `check_updates` | `false` | Enable background GitHub release checks |
 | `home_assistant.enabled` | `false` | Report to Home Assistant through its [mobile app integration](../docs/mqtt-and-webhooks.md#home-assistant-mobile-app-transport-windows-and-linux), no MQTT needed. It also receives [lock, display sleep and media commands](../docs/mqtt-and-webhooks.md#remote-commands-from-home-assistant) when those are switched on, and can add one-tap [buttons](../docs/mqtt-and-webhooks.md#one-tap-buttons) for them to its Home Assistant device |
 | `telemetry_webhook.enabled` | `false` | Send state snapshots to an HTTP endpoint |
-| `tls.pkcs12_file` / `tls.client_cert_file` | Empty | Client certificate for [mutual TLS](../docs/mqtt-and-webhooks.md#mutual-tls-windows-and-linux) on MQTT over TLS and both webhooks; `tls.ca_file` adds a private CA |
+| `tls.pkcs12_file` / `tls.client_cert_file` / `tls.store_thumbprint` | Empty | Client certificate (a file, or on Windows one from the certificate store) for [mutual TLS](../docs/mqtt-and-webhooks.md#mutual-tls-windows-and-linux) on MQTT over TLS and both webhooks; `tls.ca_file` adds a private CA |
 | `webhook.enabled` | `false` | Send application log events to an HTTP endpoint |
 
 CPU, memory, and network telemetry are enabled by default. Other sensors,

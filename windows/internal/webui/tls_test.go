@@ -13,6 +13,7 @@ import (
 
 	"satellite/internal/config"
 	"satellite/internal/testutil"
+	"satellite/internal/tlsconf"
 )
 
 func tlsFiles(t *testing.T) (p12, password, caFile string) {
@@ -165,5 +166,61 @@ func TestSettingsPageHasTheTLSForm(t *testing.T) {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("settings page is missing %s", want)
 		}
+	}
+}
+
+func TestStoreCertificatesEndpoint(t *testing.T) {
+	_, base, token := startTestServer(t, config.DefaultConfig())
+	if resp, _ := apiRequest(t, "GET", base+"/api/tls/store-certificates", "", nil); resp.StatusCode == 200 {
+		t.Fatal("the certificate list accepted an unauthenticated request")
+	}
+	if resp, _ := apiRequest(t, "POST", base+"/api/tls/store-certificates", token, nil); resp.StatusCode != 405 {
+		t.Errorf("POST should be refused, got %d", resp.StatusCode)
+	}
+	resp, body := apiRequest(t, "GET", base+"/api/tls/store-certificates", token, nil)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		Supported    bool              `json:"supported"`
+		Certificates []json.RawMessage `json:"certificates"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Supported != tlsconf.StoreSupported() {
+		t.Errorf("supported = %v, want %v", out.Supported, tlsconf.StoreSupported())
+	}
+	if out.Certificates == nil || (!out.Supported && len(out.Certificates) != 0) {
+		t.Errorf("certificates = %v; the list is always an array, and empty where there is no store: %s", out.Certificates, body)
+	}
+}
+
+func TestStoreThumbprintIsValidatedOnSave(t *testing.T) {
+	_, base, token := startTestServer(t, config.DefaultConfig())
+	const thumb = "0123456789ABCDEF0123456789ABCDEF01234567"
+	resp, body := apiRequest(t, "POST", base+"/api/config", token, map[string]interface{}{"tls": map[string]interface{}{"store_thumbprint": thumb}})
+	if tlsconf.StoreSupported() {
+		if resp.StatusCode != 200 || config.Get().TLS.StoreThumbprint != thumb {
+			t.Fatalf("save: %d %s; saved %+v", resp.StatusCode, body, config.Get().TLS)
+		}
+	} else {
+		if resp.StatusCode == 200 || !strings.Contains(string(body), "Windows") {
+			t.Fatalf("a store certificate must be refused where there is no store: %d %s", resp.StatusCode, body)
+		}
+		if config.Get().TLS.StoreThumbprint != "" {
+			t.Fatal("the refused setting was saved anyway")
+		}
+	}
+
+	// A store certificate and a file are two sources: always refused.
+	resp, body = apiRequest(t, "POST", base+"/api/config", token, map[string]interface{}{"tls": map[string]interface{}{"store_thumbprint": thumb, "pkcs12_file": "a.p12"}})
+	if resp.StatusCode == 200 || !strings.Contains(string(body), "one certificate source") {
+		t.Errorf("two sources: %d %s", resp.StatusCode, body)
+	}
+	// Checking a store certificate that is not there explains why instead of failing the request.
+	resp, body = apiRequest(t, "POST", base+"/api/test-tls", token, map[string]interface{}{"store_thumbprint": thumb})
+	if resp.StatusCode != 200 || strings.Contains(string(body), `"success":true`) {
+		t.Errorf("test-tls for a missing certificate: %d %s", resp.StatusCode, body)
 	}
 }

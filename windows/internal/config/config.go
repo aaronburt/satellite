@@ -103,6 +103,9 @@ type HomeAssistantConfig struct {
 //
 // A client certificate is either a PKCS#12 bundle (PKCS12File) or a PEM
 // certificate and key pair (ClientCertFile and ClientKeyFile), never both.
+// On Windows the certificate can instead be one from the Windows certificate
+// store (the current user's Personal store), named by its SHA-1 thumbprint in
+// StoreThumbprint; the private key stays in Windows and can be non-exportable.
 // CAFile adds trusted authorities to the system roots; it never replaces them.
 type TLSConfig struct {
 	PKCS12File     string `json:"pkcs12_file,omitempty"`
@@ -110,6 +113,9 @@ type TLSConfig struct {
 	ClientCertFile string `json:"client_cert_file,omitempty"`
 	ClientKeyFile  string `json:"client_key_file,omitempty"`
 	CAFile         string `json:"ca_file,omitempty"`
+	// StoreThumbprint is the SHA-1 thumbprint (40 hex digits) of a certificate in
+	// the Windows certificate store. Windows only.
+	StoreThumbprint string `json:"store_thumbprint,omitempty"`
 }
 
 // IsZero reports whether no mutual-TLS setting is configured.
