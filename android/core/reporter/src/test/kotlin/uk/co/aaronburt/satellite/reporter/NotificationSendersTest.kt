@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uk.co.aaronburt.satellite.discovery.Topics
 import uk.co.aaronburt.satellite.model.HomeAssistantSettings
+import uk.co.aaronburt.satellite.model.MessageDetails
 import uk.co.aaronburt.satellite.model.NotificationAction
 import uk.co.aaronburt.satellite.model.NotificationEvent
 import uk.co.aaronburt.satellite.model.WebhookSettings
@@ -89,6 +90,34 @@ class NotificationSendersTest {
         val json = JSONObject(publish.payload)
         assertEquals("posted", json.getString("event_type"))
         assertEquals("Dinner at 7?", json.getString("text"))
+    }
+
+    @Test
+    fun `a chat message reaches MQTT with who it is from and whether it can be replied to`() = runBlocking {
+        val client = FakeMqttClient().apply { setConnected() }
+        val chat = posted.copy(message = MessageDetails("Anna", "Book club", group = true, canReply = true))
+
+        MqttNotificationSender(client, settings).send(chat)
+
+        val json = JSONObject(client.published.single().payload)
+        assertEquals("Anna", json.getString("sender"))
+        assertEquals("Book club", json.getString("conversation"))
+        assertTrue(json.getBoolean("group"))
+        assertTrue(json.getBoolean("can_reply"))
+    }
+
+    @Test
+    fun `a chat message reaches Home Assistant as a satellite_notification event with the chat fields`() = runBlocking {
+        server.dispatcher = FakeHomeAssistantDispatcher(home)
+        settings.homeAssistantState.value = HomeAssistantSettings(url("/"), "llat")
+        val session = MobileAppSession(settings, MobileAppClient(JsonPoster(dispatchers)), context)
+        val chat = posted.copy(message = MessageDetails("Anna", "Anna", group = false, canReply = false))
+
+        assertEquals(Delivery.Sent, HomeAssistantNotificationSender(settings, session).send(chat))
+
+        val data = home.devices.values.single().events.single().getJSONObject("event_data")
+        assertEquals("Anna", data.getString("sender"))
+        assertEquals(false, data.getBoolean("can_reply"))
     }
 
     @Test

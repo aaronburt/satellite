@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.DeviceInfo
+import uk.co.aaronburt.satellite.model.MessageDetails
 import uk.co.aaronburt.satellite.model.NotificationAction
 import uk.co.aaronburt.satellite.model.NotificationEvent
 
@@ -116,6 +117,45 @@ class NotificationPayloadBuilderTest {
 
         assertEquals(webhook.keys().asSequence().toSet(), mqtt.keys().asSequence().toSet())
         webhook.keys().forEach { assertEquals(webhook.get(it), mqtt.get(it)) }
+    }
+
+    private val chat = posted.copy(
+        message = MessageDetails(sender = "Anna", conversation = "Book club", group = true, canReply = true),
+    )
+
+    @Test
+    fun `a chat message says who wrote it, in which conversation, and whether it can be replied to`() {
+        val json = JSONObject(NotificationPayloadBuilder.mqtt(chat))
+
+        assertEquals("Anna", json.getString("sender"))
+        assertEquals("Book club", json.getString("conversation"))
+        assertTrue(json.getBoolean("group"))
+        assertTrue(json.getBoolean("can_reply"))
+    }
+
+    @Test
+    fun `a webhook chat message carries the same chat fields inside the notification`() {
+        val notification = JSONObject(NotificationPayloadBuilder.webhook(device, chat)).getJSONObject("notification")
+
+        assertEquals("Anna", notification.getString("sender"))
+        assertEquals("Book club", notification.getString("conversation"))
+        assertTrue(notification.getBoolean("group"))
+        assertTrue(notification.getBoolean("can_reply"))
+    }
+
+    @Test
+    fun `a notification that is not a chat message has no chat fields`() {
+        val json = JSONObject(NotificationPayloadBuilder.mqtt(posted))
+
+        listOf("sender", "conversation", "group", "can_reply").forEach { assertFalse(it, json.has(it)) }
+    }
+
+    @Test
+    fun `a removed chat message carries no chat fields either, only what is needed to find it`() {
+        val json = JSONObject(NotificationPayloadBuilder.mqtt(removed.copy(message = chat.message)))
+
+        listOf("sender", "conversation", "group", "can_reply", "text").forEach { assertFalse(it, json.has(it)) }
+        assertEquals(posted.key, json.getString("key"))
     }
 
     @Test

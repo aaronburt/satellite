@@ -17,6 +17,9 @@ import uk.co.aaronburt.satellite.model.NotificationEvent
  * | `key` | the system's key for the notification; the same on post and removal |
  * | `posted_at` | when it was posted, Unix milliseconds |
  * | `title`, `text` | the content; only on `posted` |
+ * | `sender`, `conversation`, `group`, `can_reply` | only on a `posted` chat message: who wrote it, which
+ * conversation it is in (the group's name, or the sender), whether that has more than two people, and whether the
+ * notification has a reply action |
  *
  * **MQTT** publishes those fields, plus `timestamp` (when the event happened, Unix milliseconds),
  * to [Topics.notificationEvent]. The device is already in the topic.
@@ -54,6 +57,16 @@ object NotificationPayloadBuilder {
         if (event.action == NotificationAction.POSTED) {
             put("title", event.title)
             put("text", event.text)
+            putMessage(this, event)
         }
+    }
+
+    /** Adds the chat fields if [event] is a chat message. */
+    internal fun putMessage(target: JSONObject, event: NotificationEvent) {
+        val message = event.message ?: return
+        target.put("sender", message.sender)
+        target.put("conversation", message.conversation)
+        target.put("group", message.group)
+        target.put("can_reply", message.canReply)
     }
 }

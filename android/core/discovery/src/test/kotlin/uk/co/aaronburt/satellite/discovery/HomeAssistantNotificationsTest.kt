@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.aaronburt.satellite.discovery.HomeAssistantMobileApp.DeviceInfo
+import uk.co.aaronburt.satellite.model.MessageDetails
 import uk.co.aaronburt.satellite.model.NotificationAction
 import uk.co.aaronburt.satellite.model.NotificationEvent
 
@@ -118,6 +119,40 @@ class HomeAssistantNotificationsTest {
         assertEquals(posted.key, eventData.getString("key"))
         assertEquals(1_792_800_000_000L, eventData.getLong("posted_at"))
         assertEquals(1_792_800_000_000L, eventData.getLong("timestamp"))
+    }
+
+    @Test
+    fun `a chat message event says who it is from and whether it can be replied to`() {
+        val chat = posted.copy(message = MessageDetails("Anna", "Book club", group = true, canReply = true))
+
+        val eventData = JSONObject(HomeAssistantNotifications.fireEventBody(device, chat))
+            .getJSONObject("data").getJSONObject("event_data")
+
+        assertEquals("Anna", eventData.getString("sender"))
+        assertEquals("Book club", eventData.getString("conversation"))
+        assertTrue(eventData.getBoolean("group"))
+        assertTrue(eventData.getBoolean("can_reply"))
+        assertEquals("Dinner at 7?", eventData.getString("text"))
+    }
+
+    @Test
+    fun `an ordinary notification event has no chat fields`() {
+        val eventData = JSONObject(HomeAssistantNotifications.fireEventBody(device, posted))
+            .getJSONObject("data").getJSONObject("event_data")
+
+        assertFalse(eventData.has("sender"))
+        assertFalse(eventData.has("can_reply"))
+    }
+
+    @Test
+    fun `the chat fields stay out of the sensor, whose attributes are kept in the database`() {
+        val chat = posted.copy(message = MessageDetails("Anna", "Book club", group = true, canReply = true))
+
+        val attributes = JSONObject(HomeAssistantNotifications.registerSensorBody(chat))
+            .getJSONObject("data").getJSONObject("attributes")
+
+        assertFalse(attributes.has("sender"))
+        assertFalse(attributes.has("can_reply"))
     }
 
     @Test
