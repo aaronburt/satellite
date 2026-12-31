@@ -216,7 +216,8 @@ Thresholds are disabled by default, are saved with the device configuration and 
 From the Windows tray, open **Quick Privacy Pause** and choose **5, 15, 30, or
 60 minutes**. The tray menu and hover tooltip show the remaining time, updated
 every second. Choosing another duration starts a new countdown from that moment.
-Choose **Resume sensitive sensors now** to end it early.
+Choose **Resume sensitive sensors now** to end it early. Scripts can do the same
+through the [local API](../docs/http-api.md#status-and-capabilities).
 
 The pause covers the **High** and **Critical Privacy Risk** groups in Settings:
 user presence/idle time, session lock, media details, iCUE RGB, active process, window

@@ -1,0 +1,106 @@
+name: Windows app CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'winui/**'
+      - 'windows/**'
+      - '.github/workflows/winui-ci.yml'
+  # The app talks to the agent's local API, so a change to either is checked here.
+  pull_request:
+    paths:
+      - 'winui/**'
+      - 'windows/**'
+      - '.github/workflows/winui-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winui-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  GOTOOLCHAIN: local
+  GOFLAGS: -mod=readonly
+
+jobs:
+  app:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: 'windows/go.mod'
+          cache: true
+          cache-dependency-path: windows/go.sum
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the agent
+        working-directory: windows
+        run: |
+          go build -o "$env:RUNNER_TEMP\agent\satellite.exe" .
+          go build -ldflags "-H windowsgui" -o "$env:RUNNER_TEMP\satellite\satellite.exe" .
+
+      - name: Test the app's logic, also against the real agent
+        working-directory: winui/Satellite.Core.Tests
+        env:
+          SATELLITE_AGENT_PATH: ${{ runner.temp }}\agent\satellite.exe
+        run: dotnet test
+
+      - name: Build the app
+        id: build
+        if: ${{ !cancelled() }}
+        working-directory: winui
+        run: |
+          dotnet publish Satellite.Desktop -c Release -p:Platform=x64 -o "$env:RUNNER_TEMP\satellite\app"
+          Get-ChildItem "$env:RUNNER_TEMP\satellite\app" -Recurse -Include Satellite*, *.pri, *.xbf | ForEach-Object { "$($_.Length) $($_.FullName)" }
+
+      - name: Open every page of the app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: winui/Satellite.Desktop.Tests
+        env:
+          SATELLITE_WINDOW_PATH: ${{ runner.temp }}\satellite\app\SatelliteWindow.exe
+          SATELLITE_SCREENSHOTS: ${{ runner.temp }}\screenshots
+        run: dotnet test
+
+      - name: Describe the pages
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\screenshots\*.txt" -ErrorAction SilentlyContinue | ForEach-Object {
+            "::group::$($_.BaseName)"
+            Get-Content $_
+            "::endgroup::"
+          }
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-app-screenshots
+          path: ${{ runner.temp }}\screenshots
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Unzip it and start satellite.exe to try the app.
+      - name: Upload the agent with the app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-app
+          path: ${{ runner.temp }}\satellite
+          retention-days: 14

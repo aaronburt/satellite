@@ -99,6 +99,7 @@ Use the following HTTP methods. JSON request bodies should use
 | POST | `/api/config` | Partial configuration object | Save and apply configuration |
 | POST | `/api/config/export` | `{"passphrase":"optional passphrase"}` or `{}` | Download a `.satconfig` file |
 | POST | `/api/config/import` | JSON import object or multipart form | Import and apply configuration |
+| POST | `/api/privacy/pause` | `{"duration_seconds":900}` | Start, replace or (with `0`) end the privacy pause |
 | POST | `/api/action` | `{"action":"test_toast"}` | Execute a local action |
 | POST | `/api/test-connection` | MQTT settings object | Test a broker connection |
 | POST | `/api/test-webhook` | Log webhook settings object | Send a test log event |
@@ -149,11 +150,29 @@ connecting to iCUE, or downloading anything. `unavailable` means a DLL was found
 but could not be loaded as the expected SDK. The Settings checkbox uses this
 endpoint for user-managed SDK setup and retries while waiting for installation.
 
-During a Windows tray privacy pause, High and Critical privacy readings are
+During a privacy pause, High and Critical privacy readings are
 omitted from `telemetry`, `/json`, and `sensors`; screen-thumbnail requests return
-404. Configured sensor switches remain unchanged. The tray menu and tooltip show
-the countdown. The pause ends automatically at its deadline, on early resume, or
-when Satellite exits. The API exposes its status but has no pause/resume route.
+404. Configured sensor switches remain unchanged. On Windows, the tray menu and
+tooltip show the countdown. The pause ends automatically at its deadline, on early
+resume, or when Satellite exits.
+
+`POST /api/privacy/pause` starts a pause on any platform, from the moment of the
+request, replacing one that is already running. `duration_seconds` is required: a
+whole number from 1 to 86400 (24 hours), or `0` to resume now. Anything else
+returns HTTP 400 and leaves the current pause alone. The reply is
+`{"success": true, "privacy_pause": {...}}`, with the same `privacy_pause` object
+as `/api/status`:
+
+```json
+{
+  "success": true,
+  "privacy_pause": {
+    "paused": true,
+    "until": "2026-12-31T12:15:00Z",
+    "remaining_seconds": 900
+  }
+}
+```
 
 Each entry of `sensors` has `id`, `group`, `label`, `value`, `state` and
 optionally `detail`, `percent` (draws a gauge), `level` (`mid` or `high`, for

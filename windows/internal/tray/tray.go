@@ -27,6 +27,8 @@ var iconData []byte
 var (
 	openBrowser = toast.OpenBrowser
 	openClient  = func(client *desktopui.Client, target string) error { return client.Open(target) }
+	openPanel   = func(client *desktopui.Client, target string) error { return client.OpenPanel(target) }
+	hasPanel    = func(client *desktopui.Client) bool { return client.HasPanel() }
 	showToast   = toast.Show
 )
 
@@ -40,6 +42,7 @@ type Tray struct {
 	openItem        *systray.MenuItem
 	browserItem     *systray.MenuItem
 	uiClient        *desktopui.Client
+	iconClicked     chan struct{}
 	toggleItem      *systray.MenuItem
 	quitItem        *systray.MenuItem
 	privacyItem     *systray.MenuItem
@@ -59,7 +62,8 @@ func NewTray(server *webui.Server, mqttClient *mqtt.Client, updaterInstance *upd
 		mqttClient:      mqttClient,
 		updaterInstance: updaterInstance,
 		onExit:          onExit,
-		uiClient:        desktopui.New(),
+		uiClient:        desktopui.New(systray.Quit),
+		iconClicked:     make(chan struct{}, 1),
 	}
 }
 
@@ -98,7 +102,7 @@ func (t *Tray) onReady() {
 
 	go t.statusUpdater(ctx)
 	go t.eventLoop()
-	if err := installTrayDoubleClick(t.openItem.ClickedCh); err != nil {
+	if err := installTrayClicks(t.iconClicked, t.openItem.ClickedCh); err != nil {
 		logger.Warn("tray", err.Error())
 	}
 }
@@ -178,12 +182,9 @@ func (t *Tray) eventLoop() {
 		case <-t.checkUpdateItem.ClickedCh:
 			go t.manualCheckUpdate()
 		case <-t.openItem.ClickedCh:
-			if t.enableWebUI() {
-				if err := openClient(t.uiClient, t.server.URL()); err != nil {
-					logger.Warn("tray", err.Error())
-					_ = showToast(toast.Notification{Title: "Satellite window unavailable", Message: err.Error()})
-				}
-			}
+			t.openWindow()
+		case <-t.iconClicked:
+			t.openPanel()
 		case <-clicked(t.browserItem):
 			if t.enableWebUI() {
 				if err := openBrowser(t.server.URL()); err != nil {
@@ -213,6 +214,27 @@ func (t *Tray) eventLoop() {
 			systray.Quit()
 			return
 		}
+	}
+}
+
+func (t *Tray) openWindow() {
+	if !t.enableWebUI() {
+		return
+	}
+	if err := openClient(t.uiClient, t.server.URL()); err != nil {
+		logger.Warn("tray", err.Error())
+		_ = showToast(toast.Notification{Title: "Satellite window unavailable", Message: err.Error()})
+	}
+}
+
+// openPanel answers a single click on the icon. Only the native app has the
+// panel, so without it a single click still does nothing.
+func (t *Tray) openPanel() {
+	if !hasPanel(t.uiClient) || !t.enableWebUI() {
+		return
+	}
+	if err := openPanel(t.uiClient, t.server.URL()); err != nil {
+		logger.Warn("tray", err.Error())
 	}
 }
 

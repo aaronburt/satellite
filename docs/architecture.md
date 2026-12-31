@@ -65,6 +65,11 @@ the child. WebView2 uses a separate profile under the user's local cache directo
 The existing HTTP server, API and HTML are shared with browser access. Linux and
 headless modes do not start a webview.
 
+A native window, written with WinUI 3, is being built in [`winui/`](../winui/README.md).
+When `app\SatelliteWindow.exe` is next to the agent, the agent starts that instead,
+over the same pipe, and a click on the tray icon opens a small panel. The installer
+does not ship it yet, and the web page window remains the fallback.
+
 On Linux, the window is a separate app in [`gnome/`](../gnome/README.md), written in
 Python with GTK 4 and libadwaita. It holds no state of its own: it reads and changes
 everything through the agent's [local socket](http-api.md#the-local-socket-on-linux),

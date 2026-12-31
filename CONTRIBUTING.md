@@ -112,6 +112,8 @@ Versions are `MAJOR.MINOR`, with independent `desktop-vMAJOR.MINOR` and
 
 - Changes under `windows/` run [Desktop release](.github/workflows/desktop-release.yml),
   which tests Go and builds the Windows executable, installer, and Linux binary.
+- Changes under `winui/` run [Windows app CI](.github/workflows/winui-ci.yml) and
+  do not release.
 - Changes under `android/` run [Android release](.github/workflows/android-release.yml),
   which tests Android and builds the signed APK.
 - Changes to both folders run both streams. Markdown and platform `docs/` changes

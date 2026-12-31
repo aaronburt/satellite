@@ -149,3 +149,101 @@ func TestPrivacyStatusUsesJSONDatasetWithoutEnablingJSON(t *testing.T) {
 		t.Fatalf("JSON API unexpectedly enabled: %d", resp.StatusCode)
 	}
 }
+
+func pauseReply(t *testing.T, body []byte) privacy.Status {
+	t.Helper()
+	var reply struct {
+		Success bool           `json:"success"`
+		Pause   privacy.Status `json:"privacy_pause"`
+	}
+	if err := json.Unmarshal(body, &reply); err != nil {
+		t.Fatalf("reply %s: %v", body, err)
+	}
+	if !reply.Success {
+		t.Fatalf("reply did not report success: %s", body)
+	}
+	return reply.Pause
+}
+
+func TestPrivacyPauseEndpointStartsReplacesAndResumes(t *testing.T) {
+	t.Cleanup(privacy.Default.Resume)
+	srv, base, token := startTestServer(t, configWith(allExpose()))
+	srv.SetCapabilities(allCaps())
+	store := screenthumb.NewStore()
+	store.Set(testJPEG)
+	srv.SetThumbnailStore(store)
+	endpoint := base + "/api/privacy/pause"
+
+	resp, body := apiRequest(t, http.MethodPost, endpoint, token, `{"duration_seconds":900}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("pause: %d %s", resp.StatusCode, body)
+	}
+	if p := pauseReply(t, body); !p.Paused || p.RemainingSeconds < 899 || p.RemainingSeconds > 900 {
+		t.Fatalf("pause reply = %+v", p)
+	}
+	if !privacy.Default.Status().Paused {
+		t.Fatal("the reply said paused but the sensors were not")
+	}
+	if _, _, ok := store.Latest(); ok {
+		t.Fatal("a screen picture from before the pause was kept")
+	}
+
+	resp, body = apiRequest(t, http.MethodPost, endpoint, token, `{"duration_seconds":300}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("replace: %d %s", resp.StatusCode, body)
+	}
+	if p := pauseReply(t, body); p.RemainingSeconds < 299 || p.RemainingSeconds > 300 {
+		t.Fatalf("a new pause must replace the old one, not add to it: %+v", p)
+	}
+
+	resp, body = apiRequest(t, http.MethodPost, endpoint, token, `{"duration_seconds":0}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("resume: %d %s", resp.StatusCode, body)
+	}
+	if p := pauseReply(t, body); p.Paused || p.RemainingSeconds != 0 {
+		t.Fatalf("resume reply = %+v", p)
+	}
+	if privacy.Default.Status().Paused {
+		t.Fatal("resume did not end the pause")
+	}
+}
+
+func TestPrivacyPauseEndpointRejectsBadRequestsWithoutChangingThePause(t *testing.T) {
+	t.Cleanup(privacy.Default.Resume)
+	_, base, token := startTestServer(t, configWith(allExpose()))
+	endpoint := base + "/api/privacy/pause"
+	privacy.Default.Pause(10 * time.Minute)
+	before := privacy.Default.Status().Until
+
+	for name, body := range map[string]string{
+		"empty body":        ``,
+		"missing duration":  `{}`,
+		"null duration":     `{"duration_seconds":null}`,
+		"negative":          `{"duration_seconds":-1}`,
+		"over a day":        `{"duration_seconds":86401}`,
+		"would overflow":    `{"duration_seconds":9223372036854775807}`,
+		"fraction":          `{"duration_seconds":1.5}`,
+		"text":              `{"duration_seconds":"900"}`,
+		"not an object":     `900`,
+		"not JSON":          `duration_seconds=900`,
+		"misspelled option": `{"minutes":15}`,
+	} {
+		resp, reply := apiRequest(t, http.MethodPost, endpoint, token, body)
+		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(reply), `"success":false`) {
+			t.Errorf("%s: %d %s", name, resp.StatusCode, reply)
+		}
+	}
+	if resp, _ := apiRequest(t, http.MethodGet, endpoint, token, nil); resp.StatusCode != http.StatusMethodNotAllowed || resp.Header.Get("Allow") != http.MethodPost {
+		t.Errorf("GET: %d, Allow %q", resp.StatusCode, resp.Header.Get("Allow"))
+	}
+	if resp, _ := apiRequest(t, http.MethodPost, endpoint, "wrong", `{"duration_seconds":0}`); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("wrong token: %d", resp.StatusCode)
+	}
+	if after := privacy.Default.Status(); !after.Paused || !after.Until.Equal(before) {
+		t.Fatalf("a rejected request changed the pause: %+v", after)
+	}
+
+	if resp, body := apiRequest(t, http.MethodPost, endpoint, token, `{"duration_seconds":86400}`); resp.StatusCode != http.StatusOK {
+		t.Errorf("exactly 24 hours should be accepted: %d %s", resp.StatusCode, body)
+	}
+}

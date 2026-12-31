@@ -237,12 +237,7 @@ def test_the_web_page_opens(client):
 
 
 def test_pausing(client):
-    try:
-        state = client.pause(300)
-    except AgentError as error:
-        if error.status == 404:
-            pytest.skip("this agent can't be paused over its API (pull request 110)")
-        raise
+    state = client.pause(300)
     assert model.pause_message(state).endswith("5 more minutes")
     paused = {r.id for r in model.readings(client.status()) if r.paused}
     supported = client.capabilities()
