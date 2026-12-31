@@ -1,3 +1,4 @@
+using System.Numerics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -41,9 +42,11 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        AppWindow.SetIcon("Assets/Satellite.ico");
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Satellite.ico"));
         SetSize();
 
+        // The shadow needs height, which the XAML compiler does not accept as text.
+        NoticeBar.Translation = new Vector3(0, 0, 32);
         noticeTimer = DispatcherQueue.CreateTimer();
         noticeTimer.Interval = NoticeTime;
         noticeTimer.IsRepeating = false;

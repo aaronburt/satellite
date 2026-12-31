@@ -100,7 +100,7 @@
                 <Frame x:Name="Body" Grid.Row="1" CacheSize="10" Navigated="OnNavigated" />
                 <ProgressRing x:Name="Waiting" Grid.Row="1" Width="48" Height="48" AutomationProperties.Name="Loading" />
                 <InfoBar x:Name="NoticeBar" Grid.Row="1" MaxWidth="640" Margin="36,0,36,24"
-                         HorizontalAlignment="Center" VerticalAlignment="Bottom" Translation="0,0,32">
+                         HorizontalAlignment="Center" VerticalAlignment="Bottom">
                     <InfoBar.Shadow>
                         <ThemeShadow />
                     </InfoBar.Shadow>
