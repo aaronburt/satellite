@@ -37,18 +37,28 @@ public class WindowTests
         app.Find("Satellite 0.60, up to date");
         app.Capture("5-settings");
 
-        foreach (var (page, text) in new[]
-        {
-            ("Reporting", "Broker address"), ("Sensors", "Turn on hardware sensors"), ("Remote controls", "Commands act on this computer"),
-            ("Local access", "Listen address"), ("Maintenance", "Choose a file"),
-        })
-        {
-            app.Press(page, ControlType.Button);
-            app.Find(text);
-            app.Capture($"6-settings-{page.ToLowerInvariant().Replace(' ', '-')}");
-            app.Press("Settings", ControlType.Hyperlink);
-            app.Find("Check for updates");
-        }
+        Assert.Empty(agent.Posts);
+        Assert.Equal("", app.Errors);
+    }
+
+    [Theory]
+    [InlineData("Reporting", "Broker address")]
+    [InlineData("Sensors", "Turn on hardware sensors")]
+    [InlineData("Remote controls", "Commands act on this computer")]
+    [InlineData("Local access", "Listen address")]
+    [InlineData("Maintenance", "Choose a file")]
+    public void Settings_opens_its_pages_and_they_lead_back(string page, string text)
+    {
+        using var agent = new SampleAgent();
+        using var app = new RunningApp();
+        app.Send(agent.Url);
+        app.Find("Processor");
+        app.GoTo("Settings");
+        app.Press(page, ControlType.Button);
+        app.Find(text);
+        app.Capture($"6-settings-{page.ToLowerInvariant().Replace(' ', '-')}");
+        app.Press("Settings", ControlType.Hyperlink);
+        app.Find("Check for updates");
         Assert.Empty(agent.Posts);
         Assert.Equal("", app.Errors);
     }

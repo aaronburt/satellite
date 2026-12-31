@@ -99,7 +99,7 @@ public partial class App : Application
         await ExitAsync();
     }
 
-    private static void Report(Exception ex)
+    internal static void Report(Exception ex)
     {
         // WinUI keeps the useful part, such as the line of XAML, out of the message.
         for (var e = ex; e is not null; e = e.InnerException)

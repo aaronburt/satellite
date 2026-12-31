@@ -114,7 +114,16 @@ public sealed partial class MainWindow : Window
         Waiting.IsActive = !loaded;
         if (loaded && Body.CurrentSourcePageType != PageTypes[wanted])
         {
-            Body.Navigate(PageTypes[wanted]);
+            try
+            {
+                Body.Navigate(PageTypes[wanted]);
+            }
+            catch (Exception ex)
+            {
+                // Keep the window and its other pages.
+                App.Report(ex);
+                ShowNotice(new Notice(NoticeKind.Error, "This page could not open."));
+            }
         }
     }
 

@@ -130,19 +130,8 @@ internal sealed partial class RunningApp : IDisposable
                 new PropertyCondition(AutomationElement.ControlTypeProperty, type))),
         $"\"{name}\"");
 
-    /// <summary>Presses a button. Check what it did afterwards.</summary>
-    public void Press(string name, ControlType type)
-    {
-        var button = (InvokePattern)Find(name, type).GetCurrentPattern(InvokePattern.Pattern);
-        try
-        {
-            button.Invoke();
-        }
-        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidCastException)
-        {
-            // It opened another page, so the button was gone before it could answer.
-        }
-    }
+    public void Press(string name, ControlType type) =>
+        ((InvokePattern)Find(name, type).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 
     public void GoTo(string page) =>
         ((SelectionItemPattern)Find(page, ControlType.ListItem).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
