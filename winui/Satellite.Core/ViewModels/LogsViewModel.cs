@@ -172,4 +172,7 @@ public sealed class LogRow
     public string Source { get; }
 
     public string Message { get; }
+
+    /// <summary>What a screen reader says for the row.</summary>
+    public override string ToString() => $"{Time}, {Level}, {Source}: {Message}";
 }

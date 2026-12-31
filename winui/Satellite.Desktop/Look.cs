@@ -84,7 +84,7 @@ public static class Look
     public static string SensorGlyph(string id) => id.Split(':')[0] switch
     {
         "cpu" => "\uE950",
-        "memory" => "\uEEA0",
+        "memory" => "\uE81E",
         "disk" => "\uEDA2",
         "battery" => "\uE83F",
         "uptime" => "\uE823",
@@ -104,7 +104,7 @@ public static class Look
         "microphone" => "\uE720",
         "webcam" => "\uE960",
         "icue_rgb" => "\uE790",
-        var other when other.StartsWith("gpu", StringComparison.Ordinal) => "\uF211",
+        var other when other.StartsWith("gpu", StringComparison.Ordinal) => "\uE7FC",
         _ => "\uE9D9",
     };
 

@@ -396,6 +396,14 @@ public class LogsPageTests
     }
 
     [Fact]
+    public void A_row_reads_as_a_sentence_for_screen_readers()
+    {
+        var page = Page();
+        page.Add(Entry("WARN", "Retry"));
+        Assert.EndsWith(", Warning, mqtt: Retry", page.Shown[0].ToString());
+    }
+
+    [Fact]
     public void Drops_the_oldest_event_from_the_page_as_well()
     {
         var page = Page();
