@@ -44,7 +44,21 @@ public partial class App : Application
         idle.Interval = KeepRunning;
         idle.IsRepeating = false;
         idle.Tick += async (_, _) => await ExitAsync();
-        _ = ListenAsync();
+        _ = RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            await ListenAsync();
+        }
+        catch (Exception ex)
+        {
+            // Ending is better than staying without a window: the agent then opens the web page.
+            Console.Error.WriteLine(ex);
+            Environment.Exit(1);
+        }
     }
 
     private async Task ListenAsync()

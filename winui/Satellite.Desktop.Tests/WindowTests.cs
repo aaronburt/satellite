@@ -106,6 +106,6 @@ public class WindowTests
         app.Send(agent.Url);
         app.Find("Processor");
         app.ClosePipe();
-        app.WaitUntil(() => app.HasExited, "the app to end");
+        app.WaitUntilExited();
     }
 }

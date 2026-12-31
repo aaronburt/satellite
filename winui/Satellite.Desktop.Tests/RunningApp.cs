@@ -80,7 +80,7 @@ internal sealed partial class RunningApp : IDisposable
         where T : class
     {
         var watch = Stopwatch.StartNew();
-        while (watch.Elapsed < Patience)
+        while (watch.Elapsed < Patience && !process.HasExited)
         {
             try
             {
@@ -99,9 +99,16 @@ internal sealed partial class RunningApp : IDisposable
         {
             Capture(process.MainWindowHandle, "failed");
         }
-        Assert.Fail($"Timed out waiting for {what}. Exited: {process.HasExited}. Errors: {Errors}");
+        if (process.HasExited)
+        {
+            // Read its errors to the end.
+            process.WaitForExit();
+        }
+        Assert.Fail($"No sign of {what} after {watch.Elapsed.TotalSeconds:0} s. Exited: {process.HasExited}. Errors: {Errors}");
         return null!;
     }
+
+    public void WaitUntilExited() => Assert.True(process.WaitForExit(Patience), "The app is still running");
 
     public void WaitUntil(Func<bool> condition, string what) => Wait(() => condition() ? "yes" : null, what);
 
