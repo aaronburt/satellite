@@ -74,8 +74,23 @@ func startBrokerTLS(t *testing.T, user, pass string, tlsConfig *tls.Config) *tes
 		t.Fatal(err)
 	}
 	go func() { _ = server.Serve() }()
-	t.Cleanup(func() { _ = server.Close() })
+	t.Cleanup(func() { stopBroker(server) })
 	return b
+}
+
+// stopBroker closes the server without its own way of finding the clients to
+// disconnect. In mochi v2.7.9 that is Clients.GetByListener, which takes the same
+// read lock twice and hangs for good if a client leaves in between. Close only
+// looks for clients on listeners that are still open, so close those first.
+func stopBroker(server *mochi.Server) {
+	server.Listeners.CloseAll(func(string) {
+		for _, client := range server.Clients.GetAll() {
+			if !client.Net.Inline {
+				_ = server.DisconnectClient(client, packets.ErrServerShuttingDown)
+			}
+		}
+	})
+	_ = server.Close()
 }
 
 func (b *testBroker) messages(topic string) []recorded {
