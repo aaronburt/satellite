@@ -1,6 +1,8 @@
 package webui
 
 import (
+	"encoding/json"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strings"
@@ -81,4 +83,39 @@ func (s *Server) PausePrivacy(duration time.Duration) {
 	if store != nil {
 		store.KeepDisplays(nil)
 	}
+}
+
+// maxPrivacyPause is the longest pause the API accepts. It keeps a mistyped
+// duration from switching the sensitive sensors off for good.
+const maxPrivacyPause = 24 * time.Hour
+
+// handlePrivacyPause starts, replaces or ends the privacy pause, like the tray
+// menu does. A duration of 0 ends it. The duration is required, so an empty
+// body can't end a pause by accident.
+func (s *Server) handlePrivacyPause(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		DurationSeconds *int64 `json:"duration_seconds"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON: duration_seconds must be a whole number of seconds")
+		return
+	}
+	if req.DurationSeconds == nil {
+		writeError(w, http.StatusBadRequest, "duration_seconds is required (0 ends the pause)")
+		return
+	}
+	if *req.DurationSeconds < 0 || *req.DurationSeconds > int64(maxPrivacyPause/time.Second) {
+		writeError(w, http.StatusBadRequest, "duration_seconds must be between 0 and 86400 (24 hours)")
+		return
+	}
+	s.PausePrivacy(time.Duration(*req.DurationSeconds) * time.Second)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success":       true,
+		"privacy_pause": privacy.Default.Status(),
+	})
 }

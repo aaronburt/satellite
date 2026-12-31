@@ -428,6 +428,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/icue-sdk", api(s.handleICUESDK))
 	mux.HandleFunc("/api/screen-thumbnail", api(s.handleScreenThumbnail))
 	mux.HandleFunc("/api/displays", api(s.handleDisplays))
+	mux.HandleFunc("/api/privacy/pause", api(s.handlePrivacyPause))
 	mux.HandleFunc("/api/config", api(s.handleConfig))
 	mux.HandleFunc("/api/config/export", api(s.handleConfigExport))
 	mux.HandleFunc("/api/config/import", api(s.handleConfigImport))
