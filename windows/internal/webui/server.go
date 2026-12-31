@@ -950,6 +950,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			seconds := *prev.LockCooldownSec
 			next.LockCooldownSec = &seconds
 		}
+		next.Expose = prev.Expose.Clone()
 		next.ScreenThumbnailDisplays = append([]int(nil), prev.ScreenThumbnailDisplays...)
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {
