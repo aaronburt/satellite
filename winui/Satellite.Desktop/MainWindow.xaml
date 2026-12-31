@@ -90,7 +90,7 @@
                              Title="No connection" Message="{x:Bind Shell.LinkProblem, Mode=OneWay}"
                              IsOpen="{x:Bind look:Look.IsText(Shell.LinkProblem), Mode=OneWay}" />
                     <InfoBar x:Name="UpdateBar" Severity="Informational" CornerRadius="0" CloseButtonClick="OnUpdateDismissed"
-                             Title="Update available" Message="{x:Bind UpdateText(Shell.UpdateVersion), Mode=OneWay}"
+                             Title="Update available" Message="{x:Bind look:MainWindow.UpdateText(Shell.UpdateVersion), Mode=OneWay}"
                              IsOpen="{x:Bind look:Look.IsText(Shell.UpdateVersion), Mode=OneWay}">
                         <InfoBar.ActionButton>
                             <HyperlinkButton Content="What is new" Click="OnReleaseNotes" />
