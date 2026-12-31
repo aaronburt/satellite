@@ -10,7 +10,9 @@ does not expose these HTTP endpoints. Routes and handlers are implemented in
 1. On Windows, select **Open in Browser** in the Satellite tray menu to open
    the authenticated URL. **Open Satellite** uses the same API in a dedicated
    window. Alternatively, start `satellite.exe --debug`. On Linux, start
-   `./satellite --debug`; `--headless` alone does not enable the management API.
+   `./satellite --debug`, or ask a running agent for the URL over its
+   [local socket](#the-local-socket-on-linux); `--headless` alone does not open
+   the management API over TCP.
 2. Use the address printed in debug output or opened by the tray menu, for
    example `http://127.0.0.1:12345/?token=YOUR_WEB_UI_TOKEN`. The default bind
    address is `127.0.0.1`, and port `0` selects an available port. Replace the
@@ -33,6 +35,27 @@ out of request URLs. Keep tokens and token-bearing URLs out of shared logs.
 The `/json` API key is a separate, persistent configuration value. It does not
 authenticate `/api/*`. The default loopback listener is reachable only from the
 same machine; a LAN bind changes who can connect to these management endpoints.
+
+### The local socket on Linux
+
+On Linux the agent also serves `/api/*` on a Unix socket while it runs, with or
+without `--headless`. The [GNOME app](../gnome/README.md) uses it. The socket is
+`$XDG_RUNTIME_DIR/satellite/agent.sock`; without that variable, which a login session
+and its systemd services have, there is no socket. Its folder has mode `0700` and the
+socket `0600`, so only the user who runs the agent, and root, can connect. That is the authentication: no token is needed,
+and it works while the WebUI is off. The web page and `/json` are not served there.
+
+```sh
+curl --silent --show-error --fail-with-body \
+  --unix-socket "$XDG_RUNTIME_DIR/satellite/agent.sock" http://localhost/api/status
+```
+
+One endpoint exists only on the socket. `POST /api/web-ui` with `{"enabled":true}`
+switches the WebUI on and returns its `url`, token included.
+`{"enabled":false}` switches it off again.
+
+If the socket cannot be made, the agent logs a warning and keeps reporting. When two
+agents run at once, the first one keeps the socket.
 
 ### PowerShell quick start
 
@@ -87,6 +110,7 @@ Use the following HTTP methods. JSON request bodies should use
 | GET | `/api/update` | None | Current update-check status |
 | POST | `/api/update/check` | None | Check GitHub for a release now |
 | GET | `/api/logs/stream` | None | Server-sent event stream of new logs |
+| POST | `/api/web-ui` | `{"enabled":true}` | Switch the WebUI on or off and return its URL; only on the [local socket](#the-local-socket-on-linux) |
 | GET | `/json` | None | Last telemetry snapshot; uses `X-API-Key` |
 
 Every `/api/*` endpoint accepts only the methods listed for it; anything

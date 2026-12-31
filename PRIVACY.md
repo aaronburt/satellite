@@ -138,7 +138,9 @@ permission away in Android's settings, stops all of this.
 The desktop web interface is served by the app and listens on your own computer
 by default. The separate JSON endpoint is off by default. Changing the listening
 address can make these interfaces reachable from other devices; access requires
-the relevant token or API key.
+the relevant token or API key. On Linux, the app also offers the same management
+features to other programs that run under your own user account, through a private
+socket that other users of the computer and the network cannot reach.
 
 Enabling remote controls or notifications also gives clients allowed to publish
 to the relevant MQTT topics the ability to trigger those features. On Windows,

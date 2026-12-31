@@ -99,8 +99,12 @@ See the [HTTP API reference](http-api.md) for endpoint paths, credentials, and
 request examples.
 
 - On Windows, use **Open Satellite** from the tray menu, or **Open in Browser**.
-  On Linux, launch `./satellite --debug` for setup. `--headless` does not enable
-  the management UI.
+  On Linux, choose **Open in browser** in the [GNOME app](../gnome/README.md), or
+  launch `./satellite --debug`. `--headless` does not enable the web UI.
+- If the GNOME app says that Satellite isn't running while the agent is, the agent
+  may be too old to have the local socket, or it could not make one. Look for
+  "The Satellite desktop app cannot connect" in
+  `journalctl --user -u satellite`.
 - If the dedicated Windows window cannot start, use **Open in Browser** and
   check that the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)
   is installed. Satellite does not install it automatically.

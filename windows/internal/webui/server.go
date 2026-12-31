@@ -80,6 +80,7 @@ type Server struct {
 	jsonEnabled           bool
 	apiKey                string
 	devMode               bool
+	local                 *http.Server
 	thumbs                *screenthumb.Store
 	listDisplays          func() ([]screenthumb.Display, error)
 	checkICUESDK          func() icue.SDKStatus
@@ -412,15 +413,29 @@ func retire(srv *http.Server, cancel context.CancelFunc) {
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
-
-	api := func(next http.HandlerFunc) http.HandlerFunc {
-		return s.webUIMiddleware(s.authMiddleware(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-			next(w, r)
-		}))
-	}
-
+	s.apiRoutes(mux, func(next http.HandlerFunc) http.HandlerFunc {
+		return s.webUIMiddleware(s.authMiddleware(next))
+	})
 	mux.HandleFunc("/", s.webUIMiddleware(s.handleIndex))
+	mux.HandleFunc("/json", s.handleJSON)
+	mux.HandleFunc("/json/", s.handleJSON)
+
+	return securityHeaders(mux)
+}
+
+// limitBody caps how much of a request body a handler can read.
+func limitBody(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		next(w, r)
+	}
+}
+
+// apiRoutes adds the management API to mux. guard decides who may call it, and
+// wraps every route, so a new route cannot miss it.
+func (s *Server) apiRoutes(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
+	api := func(next http.HandlerFunc) http.HandlerFunc { return guard(limitBody(next)) }
+
 	mux.HandleFunc("/api/status", api(s.handleStatus))
 	mux.HandleFunc("/api/diagnostics", api(s.handleDiagnostics))
 	mux.HandleFunc("/api/diagnostics/test", api(s.handleDiagnosticTest))
@@ -442,10 +457,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/update", api(s.handleUpdateStatus))
 	mux.HandleFunc("/api/update/check", api(s.handleUpdateCheck))
 	mux.HandleFunc("/api/logs/stream", api(s.handleLogsStream))
-	mux.HandleFunc("/json", s.handleJSON)
-	mux.HandleFunc("/json/", s.handleJSON)
-
-	return securityHeaders(mux)
 }
 
 // securityHeaders applies headers every response should carry. The token is
