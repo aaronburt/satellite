@@ -33,26 +33,21 @@
                 </Button>
             </Grid>
 
-            <controls:SettingsCard Header="Reporting" Description="MQTT, Home Assistant, telemetry webhook, log webhook, mutual TLS"
-                                   IsClickEnabled="True" Click="OnOpen" Tag="SettingsReporting">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE724;" /></controls:SettingsCard.HeaderIcon>
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Sensors" Description="Which readings are shared, screen pictures, warning limits"
-                                   IsClickEnabled="True" Click="OnOpen" Tag="SettingsSensors">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xF0E2;" /></controls:SettingsCard.HeaderIcon>
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Remote controls" Description="Lock, media commands and notifications"
-                                   IsClickEnabled="True" Click="OnOpen" Tag="SettingsControls">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8AF;" /></controls:SettingsCard.HeaderIcon>
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Local access" Description="Browser access and the JSON endpoint"
-                                   IsClickEnabled="True" Click="OnOpen" Tag="SettingsAccess">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></controls:SettingsCard.HeaderIcon>
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Maintenance" Description="Updates, export and import"
-                                   IsClickEnabled="True" Click="OnOpen" Tag="SettingsMaintenance">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE90F;" /></controls:SettingsCard.HeaderIcon>
-            </controls:SettingsCard>
+            <local:LinkCard Header="Reporting" Description="MQTT, Home Assistant, telemetry webhook, log webhook, mutual TLS" Tag="SettingsReporting">
+                <local:LinkCard.HeaderIcon><FontIcon Glyph="&#xE724;" /></local:LinkCard.HeaderIcon>
+            </local:LinkCard>
+            <local:LinkCard Header="Sensors" Description="Which readings are shared, screen pictures, warning limits" Tag="SettingsSensors">
+                <local:LinkCard.HeaderIcon><FontIcon Glyph="&#xF0E2;" /></local:LinkCard.HeaderIcon>
+            </local:LinkCard>
+            <local:LinkCard Header="Remote controls" Description="Lock, media commands and notifications" Tag="SettingsControls">
+                <local:LinkCard.HeaderIcon><FontIcon Glyph="&#xE8AF;" /></local:LinkCard.HeaderIcon>
+            </local:LinkCard>
+            <local:LinkCard Header="Local access" Description="Browser access and the JSON endpoint" Tag="SettingsAccess">
+                <local:LinkCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></local:LinkCard.HeaderIcon>
+            </local:LinkCard>
+            <local:LinkCard Header="Maintenance" Description="Updates, export and import" Tag="SettingsMaintenance">
+                <local:LinkCard.HeaderIcon><FontIcon Glyph="&#xE90F;" /></local:LinkCard.HeaderIcon>
+            </local:LinkCard>
 
             <HyperlinkButton AutomationProperties.Name="Setup guide" Margin="-4,12,0,0" NavigateUri="https://github.com/aaronburt/satellite/blob/main/windows/README.md#quick-start">
                 <StackPanel Orientation="Horizontal" Spacing="8">

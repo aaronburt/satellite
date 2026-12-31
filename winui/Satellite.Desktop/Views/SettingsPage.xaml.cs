@@ -10,8 +10,5 @@ public sealed partial class SettingsPage : Page
 
     public SettingsHomeViewModel View { get; } = App.Pages.Settings;
 
-    private void OnOpen(object sender, RoutedEventArgs e) =>
-        ((App)Application.Current).ShowWindow(Enum.Parse<AppPage>((string)((FrameworkElement)sender).Tag));
-
     private async void OnCheckForUpdates(object sender, RoutedEventArgs e) => await View.CheckForUpdatesAsync();
 }

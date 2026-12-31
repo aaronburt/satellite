@@ -144,7 +144,26 @@ internal sealed partial class RunningApp : IDisposable
     {
         // Let animations and pictures finish.
         Thread.Sleep(1200);
-        Capture(Window().Current.NativeWindowHandle, name);
+        var window = Window();
+        Capture(window.Current.NativeWindowHandle, name);
+        if (Environment.GetEnvironmentVariable("SATELLITE_SCREENSHOTS") is { Length: > 0 } folder)
+        {
+            File.WriteAllLines(Path.Combine(folder, name + ".txt"), Describe(window));
+        }
+    }
+
+    // The same picture in words, for a log: each element's place, size, kind and name.
+    private static IEnumerable<string> Describe(AutomationElement window)
+    {
+        var origin = window.Current.BoundingRectangle;
+        foreach (AutomationElement element in window.FindAll(TreeScope.Subtree, Condition.TrueCondition))
+        {
+            var e = element.Current;
+            var at = e.BoundingRectangle;
+            yield return at.IsEmpty
+                ? $"(not shown) {e.ControlType.ProgrammaticName["ControlType.".Length..]} {e.Name}"
+                : $"{at.X - origin.X:0},{at.Y - origin.Y:0} {at.Width:0}x{at.Height:0} {e.ControlType.ProgrammaticName["ControlType.".Length..]} {e.Name}";
+        }
     }
 
     public void Dispose()

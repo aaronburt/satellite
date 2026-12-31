@@ -76,6 +76,15 @@ jobs:
           SATELLITE_SCREENSHOTS: ${{ runner.temp }}\screenshots
         run: dotnet test
 
+      - name: Describe the pages
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\screenshots\*.txt" -ErrorAction SilentlyContinue | ForEach-Object {
+            "::group::$($_.BaseName)"
+            Get-Content $_
+            "::endgroup::"
+          }
+
       - name: Upload screenshots
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
