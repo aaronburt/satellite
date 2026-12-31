@@ -11,7 +11,7 @@
         </Grid.ColumnDefinitions>
         <!-- "Settings >" on the pages below Settings. -->
         <StackPanel Orientation="Horizontal" Spacing="16" Visibility="{x:Bind IsSettingsPage}">
-            <HyperlinkButton x:Name="ParentLink" Click="OnParentClick" Padding="0" VerticalAlignment="Center"
+            <HyperlinkButton x:Name="ParentLink" Click="OnParentClick" AutomationProperties.Name="Settings" Padding="0" VerticalAlignment="Center"
                              Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                 <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
             </HyperlinkButton>

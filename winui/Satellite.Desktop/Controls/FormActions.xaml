@@ -10,7 +10,7 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Button Click="OnTest" Visibility="{x:Bind look:Look.WhenText(TestLabel)}"
+        <Button Click="OnTest" AutomationProperties.Name="{x:Bind TestLabel}" Visibility="{x:Bind look:Look.WhenText(TestLabel)}"
                 IsEnabled="{x:Bind look:Look.Not(Form.IsBusy), Mode=OneWay}">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="{x:Bind TestGlyph}" Style="{StaticResource ButtonIcon}" />

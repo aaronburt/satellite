@@ -11,7 +11,7 @@
         <StackPanel Style="{StaticResource PageStack}">
             <local:PageHeader Title="Diagnostics">
                 <local:PageHeader.Actions>
-                    <Button Click="OnCopy">
+                    <Button Click="OnCopy" AutomationProperties.Name="Copy report">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8C8;" Style="{StaticResource ButtonIcon}" />
                             <TextBlock Text="Copy report" />
@@ -89,7 +89,7 @@
                                                            look:Look.Tone="{x:Bind TestTone, Mode=OneWay}" AutomationProperties.LiveSetting="Polite"
                                                            Visibility="{x:Bind look:Look.WhenText(TestResult), Mode=OneWay}" />
                                             </StackPanel>
-                                            <Button Grid.Column="1" Tag="{x:Bind}" Click="OnTest" VerticalAlignment="Center"
+                                            <Button Grid.Column="1" Tag="{x:Bind}" Click="OnTest" AutomationProperties.Name="{x:Bind TestLabel}" VerticalAlignment="Center"
                                                     IsEnabled="{x:Bind CanTest, Mode=OneWay}" Visibility="{x:Bind look:Look.WhenText(TestLabel)}">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <FontIcon Glyph="{x:Bind look:Look.OutputGlyph(Key)}" Style="{StaticResource ButtonIcon}" />

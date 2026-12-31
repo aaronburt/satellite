@@ -40,7 +40,7 @@
 
         <NavigationView x:Name="Nav" Grid.Row="1" OpenPaneLength="232"
                         IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsTitleBarAutoPaddingEnabled="False"
-                        ItemInvoked="OnItemInvoked" DisplayModeChanged="OnDisplayModeChanged">
+                        ItemInvoked="OnItemInvoked" SelectionChanged="OnSelectionChanged" DisplayModeChanged="OnDisplayModeChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="Sensors" Tag="Sensors">
                     <NavigationViewItem.Icon>

@@ -12,7 +12,7 @@
             <local:PageHeader Title="Local access" IsSettingsPage="True" />
             <controls:SettingsCard Header="Open Satellite in a browser" Description="The browser page has the same settings as this window">
                 <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE737;" /></controls:SettingsCard.HeaderIcon>
-                <Button Click="OnOpenBrowser">
+                <Button Click="OnOpenBrowser" AutomationProperties.Name="Open">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE8A7;" Style="{StaticResource ButtonIcon}" />
                         <TextBlock Text="Open" />

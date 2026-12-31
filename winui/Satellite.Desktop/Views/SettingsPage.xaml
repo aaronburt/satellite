@@ -24,7 +24,7 @@
                     <TextBlock Text="{x:Bind View.DeviceName, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <TextBlock Text="{x:Bind View.VersionText, Mode=OneWay}" Style="{StaticResource SecondaryBody}" />
                 </StackPanel>
-                <Button Grid.Column="2" Click="OnCheckForUpdates" VerticalAlignment="Center"
+                <Button Grid.Column="2" Click="OnCheckForUpdates" AutomationProperties.Name="Check for updates" VerticalAlignment="Center"
                         IsEnabled="{x:Bind look:Look.Not(View.IsChecking), Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE895;" Style="{StaticResource ButtonIcon}" />
@@ -54,7 +54,7 @@
                 <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE90F;" /></controls:SettingsCard.HeaderIcon>
             </controls:SettingsCard>
 
-            <HyperlinkButton Margin="-4,12,0,0" NavigateUri="https://github.com/aaronburt/satellite/blob/main/windows/README.md#quick-start">
+            <HyperlinkButton AutomationProperties.Name="Setup guide" Margin="-4,12,0,0" NavigateUri="https://github.com/aaronburt/satellite/blob/main/windows/README.md#quick-start">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Text="Setup guide" />
                     <FontIcon Glyph="&#xE8A7;" FontSize="12" />

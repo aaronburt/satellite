@@ -23,13 +23,13 @@
             <local:PageHeader Title="Logs" Margin="0,0,0,-12">
                 <local:PageHeader.Actions>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Click="OnCopy">
+                        <Button Click="OnCopy" AutomationProperties.Name="Copy">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE8C8;" Style="{StaticResource ButtonIcon}" />
                                 <TextBlock Text="Copy" />
                             </StackPanel>
                         </Button>
-                        <Button Click="OnClear">
+                        <Button Click="OnClear" AutomationProperties.Name="Clear">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE74D;" Style="{StaticResource ButtonIcon}" />
                                 <TextBlock Text="Clear" />

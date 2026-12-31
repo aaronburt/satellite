@@ -133,6 +133,9 @@ internal sealed partial class RunningApp : IDisposable
     public void Press(string name, ControlType type) =>
         ((InvokePattern)Find(name, type).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 
+    public void GoTo(string page) =>
+        ((SelectionItemPattern)Find(page, ControlType.ListItem).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+
     public void Flip(string name) =>
         ((TogglePattern)Find(name, ControlType.Button).GetCurrentPattern(TogglePattern.Pattern)).Toggle();
 

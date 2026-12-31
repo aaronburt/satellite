@@ -131,9 +131,24 @@ public sealed partial class MainWindow : Window
 
     private void OnItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs e)
     {
-        wanted = e.IsSettingsInvoked ? AppPage.Settings : Enum.Parse<AppPage>((string)e.InvokedItemContainer.Tag);
+        wanted = PageOf(e.InvokedItemContainer, e.IsSettingsInvoked);
         Navigate();
     }
+
+    // Screen readers select an item without pressing it. "Invoked" is still needed,
+    // to go from a page below Settings back to Settings.
+    private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs e)
+    {
+        var page = PageOf(e.SelectedItemContainer, e.IsSettingsSelected);
+        if (page != wanted && !(page == AppPage.Settings && wanted > AppPage.Settings))
+        {
+            wanted = page;
+            Navigate();
+        }
+    }
+
+    private static AppPage PageOf(NavigationViewItemBase item, bool isSettings) =>
+        isSettings ? AppPage.Settings : Enum.Parse<AppPage>((string)item.Tag);
 
     private void OnPaneToggle(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
 

@@ -11,7 +11,7 @@
         <StackPanel Style="{StaticResource PageStack}">
             <local:PageHeader Title="Privacy">
                 <local:PageHeader.Actions>
-                    <Button Click="OnCopy">
+                    <Button Click="OnCopy" AutomationProperties.Name="Copy JSON">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8C8;" Style="{StaticResource ButtonIcon}" />
                             <TextBlock Text="Copy JSON" />

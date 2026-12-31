@@ -19,21 +19,21 @@ public class WindowTests
         Thread.Sleep(9000);
         app.Capture("1-sensors");
 
-        app.Press("Privacy", ControlType.ListItem);
+        app.GoTo("Privacy");
         app.Find("Privacy pause is off");
         app.Find("3 of 4 on");
         app.Capture("2-privacy");
 
-        app.Press("Diagnostics", ControlType.ListItem);
+        app.GoTo("Diagnostics");
         app.Find("Telemetry webhook is not getting through");
         app.Find("1,284");
         app.Capture("3-diagnostics");
 
-        app.Press("Logs", ControlType.ListItem);
+        app.GoTo("Logs");
         app.Find("Action lock failed: access denied");
         app.Capture("4-logs");
 
-        app.Press("Settings", ControlType.ListItem);
+        app.GoTo("Settings");
         app.Find("Satellite 0.60, up to date");
         app.Capture("5-settings");
 
@@ -46,7 +46,7 @@ public class WindowTests
             app.Press(page, ControlType.Button);
             app.Find(text);
             app.Capture($"6-settings-{page.ToLowerInvariant().Replace(' ', '-')}");
-            app.Press("Settings", ControlType.ListItem);
+            app.Press("Settings", ControlType.Hyperlink);
             app.Find("Check for updates");
         }
         Assert.Empty(agent.Posts);
@@ -60,7 +60,7 @@ public class WindowTests
         using var app = new RunningApp();
         app.Send(agent.Url);
         app.Find("Processor");
-        app.Press("Settings", ControlType.ListItem);
+        app.GoTo("Settings");
         app.Press("Remote controls", ControlType.Button);
         app.Flip("Lock this computer");
         app.WaitUntil(() => !agent.Posts.IsEmpty, "the change to be saved");
