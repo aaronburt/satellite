@@ -6,5 +6,6 @@
     <Platform Project="x64" />
   </Project>
   <Project Path="Satellite.Core/Satellite.Core.csproj" />
+  <Project Path="Satellite.Desktop.Tests/Satellite.Desktop.Tests.csproj" />
   <Project Path="Satellite.Core.Tests/Satellite.Core.Tests.csproj" />
 </Solution>
