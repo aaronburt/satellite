@@ -1,0 +1,10 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Satellite.App/Satellite.App.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="Satellite.Core/Satellite.Core.csproj" />
+  <Project Path="Satellite.Core.Tests/Satellite.Core.Tests.csproj" />
+</Solution>
