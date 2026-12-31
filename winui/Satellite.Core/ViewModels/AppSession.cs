@@ -28,15 +28,24 @@ public enum AgentLink
 /// What every page shares: the connection to the agent, its latest status and
 /// its settings. Everything here runs on the thread that created it.
 /// </summary>
-public sealed class AppSession(AgentClient client, TimeProvider? time = null)
+public sealed class AppSession
 {
     private int newestRequest;
 
-    public AgentClient Client { get; } = client;
+    public AppSession(AgentClient client, TimeProvider? time = null)
+    {
+        Client = client;
+        Config = new ConfigStore(client, time);
+        Time = time ?? TimeProvider.System;
+        // Switches save on their own, so nothing else would say that one failed.
+        Config.SaveFailed += reason => Notify(NoticeKind.Error, $"Not saved. {Text.Sentence(reason)}");
+    }
 
-    public ConfigStore Config { get; } = new(client, time);
+    public AgentClient Client { get; }
 
-    public TimeProvider Time { get; } = time ?? TimeProvider.System;
+    public ConfigStore Config { get; }
+
+    public TimeProvider Time { get; }
 
     public AgentStatus? Status { get; private set; }
 
@@ -113,9 +122,10 @@ public sealed class AppSession(AgentClient client, TimeProvider? time = null)
         }
     }
 
-    public async Task RunActionAsync(string action, string done)
+    /// <summary>Runs a quick action, such as "lock". Says so only if <paramref name="done"/> is given.</summary>
+    public async Task RunActionAsync(string action, string? done = null)
     {
-        if (await TryAsync(() => Client.RunActionAsync(action), "That did not work."))
+        if (await TryAsync(() => Client.RunActionAsync(action), "That did not work.") && done is not null)
         {
             Notify(NoticeKind.Success, done);
         }

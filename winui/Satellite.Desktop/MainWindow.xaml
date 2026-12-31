@@ -1,0 +1,112 @@
+<Window
+    x:Class="Satellite.Desktop.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:look="using:Satellite.Desktop"
+    xmlns:core="using:Satellite.Core.ViewModels"
+    Title="Satellite">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TitleBar x:Name="Bar" Title="Satellite" PaneToggleRequested="OnPaneToggle">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/Satellite.png" />
+            </TitleBar.IconSource>
+            <TitleBar.Content>
+                <AutoSuggestBox x:Name="Search" Width="360" VerticalAlignment="Center" QueryIcon="Find"
+                                PlaceholderText="Search sensors and settings" AutomationProperties.Name="Search sensors and settings"
+                                TextChanged="OnSearchChanged" QuerySubmitted="OnSearchSubmitted">
+                    <AutoSuggestBox.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnSearchKey" />
+                    </AutoSuggestBox.KeyboardAccelerators>
+                    <AutoSuggestBox.ItemTemplate>
+                        <DataTemplate x:DataType="core:SearchHit">
+                            <StackPanel Padding="0,6,0,8">
+                                <TextBlock Text="{x:Bind Title}" />
+                                <TextBlock Text="{x:Bind Where}" Style="{StaticResource SecondaryCaption}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
+            </TitleBar.Content>
+        </TitleBar>
+
+        <NavigationView x:Name="Nav" Grid.Row="1" OpenPaneLength="232"
+                        IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsTitleBarAutoPaddingEnabled="False"
+                        ItemInvoked="OnItemInvoked" DisplayModeChanged="OnDisplayModeChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Sensors" Tag="Sensors">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF0E2;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Privacy" Tag="Privacy">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xEA18;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Diagnostics" Tag="Diagnostics">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9D9;" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.InfoBadge>
+                        <InfoBadge Value="{x:Bind Shell.ProblemCount, Mode=OneWay}" Style="{StaticResource CautionValueInfoBadgeStyle}"
+                                   Visibility="{x:Bind look:Look.WhenCount(Shell.ProblemCount), Mode=OneWay}" />
+                    </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Logs" Tag="Logs">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8FD;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <NavigationView.PaneFooter>
+                <Grid Height="36" Padding="20,0,12,0" ColumnSpacing="20" ToolTipService.ToolTip="{x:Bind Shell.ReportingText, Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse Style="{StaticResource StatusDot}" look:Look.Tone="{x:Bind Shell.ReportingTone, Mode=OneWay}" />
+                    <TextBlock Grid.Column="1" x:Name="ReportingLabel" Text="{x:Bind Shell.ReportingText, Mode=OneWay}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource SecondaryCaption}" />
+                </Grid>
+            </NavigationView.PaneFooter>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel>
+                    <InfoBar Severity="Error" IsClosable="False" CornerRadius="0"
+                             Title="No connection" Message="{x:Bind Shell.LinkProblem, Mode=OneWay}"
+                             IsOpen="{x:Bind look:Look.IsText(Shell.LinkProblem), Mode=OneWay}" />
+                    <InfoBar x:Name="UpdateBar" Severity="Informational" CornerRadius="0" CloseButtonClick="OnUpdateDismissed"
+                             Title="Update available" Message="{x:Bind UpdateText(Shell.UpdateVersion), Mode=OneWay}"
+                             IsOpen="{x:Bind look:Look.IsText(Shell.UpdateVersion), Mode=OneWay}">
+                        <InfoBar.ActionButton>
+                            <HyperlinkButton Content="What is new" Click="OnReleaseNotes" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+                </StackPanel>
+                <Frame x:Name="Body" Grid.Row="1" CacheSize="10" Navigated="OnNavigated" />
+                <ProgressRing x:Name="Waiting" Grid.Row="1" Width="48" Height="48" AutomationProperties.Name="Loading" />
+                <InfoBar x:Name="NoticeBar" Grid.Row="1" MaxWidth="640" Margin="36,0,36,24"
+                         HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                    <InfoBar.Translation>0,0,32</InfoBar.Translation>
+                    <InfoBar.Shadow>
+                        <ThemeShadow />
+                    </InfoBar.Shadow>
+                </InfoBar>
+            </Grid>
+        </NavigationView>
+    </Grid>
+</Window>

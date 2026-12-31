@@ -237,6 +237,23 @@ public class ShellTests
     }
 }
 
+public class SessionTests
+{
+    [Fact]
+    public async Task A_switch_that_could_not_be_saved_goes_back_and_says_why()
+    {
+        var agent = new FakeAgent { RefuseSaves = "disk is full" };
+        var session = await agent.LoadedSessionAsync();
+        List<Notice> notices = [];
+        session.Noticed += notices.Add;
+        session.Config.Set("expose.cpu", JsonValue.Create(false));
+        Assert.False(session.Config.GetBool("expose.cpu"));
+        await session.Config.FlushAsync();
+        Assert.True(session.Config.GetBool("expose.cpu"));
+        Assert.Equal(new Notice(NoticeKind.Error, "Not saved. Disk is full."), notices.Single());
+    }
+}
+
 public class PrivacyPageTests
 {
     private static JsonObject Permission(string key, bool enabled, bool supported = true, bool paused = false) =>
