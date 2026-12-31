@@ -1,0 +1,7 @@
+# Tool settings only. The app is installed with Meson; see README.md.
+[tool.ruff]
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

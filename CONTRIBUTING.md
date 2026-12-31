@@ -2,7 +2,7 @@
 
 Read the [architecture overview](docs/architecture.md) before changing runtime
 behavior. The applications build independently: desktop is a Go module in
-`windows/`; Android is a Gradle build in `android/`. Run commands from the stated
+`windows/`; its GNOME window is a Python app in `gnome/`; Android is a Gradle build in `android/`. Run commands from the stated
 directory, rather than the repository root.
 
 ## Desktop development
@@ -46,6 +46,13 @@ Tests include an in-process MQTT broker, HTTP test servers, and platform-specifi
 behavior. They need loopback networking and writable dependency caches; some
 Windows paths invoke native notifications. Configuration-saving tests use
 temporary configuration directories through `internal/testutil`.
+
+## GNOME development
+
+The [GNOME guide](gnome/README.md#development) has the commands to run and test the
+app. It talks to the agent only through `/api/*`, so a change to those endpoints can
+break it: `gnome/tests/test_agent.py` runs the app's client against a real agent, and
+[GNOME CI](.github/workflows/gnome-ci.yml) runs it for Go changes too.
 
 ## Android development
 

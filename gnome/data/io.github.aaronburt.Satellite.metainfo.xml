@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.aaronburt.Satellite</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Satellite</name>
+  <summary>Share your computer's sensors with Home Assistant</summary>
+  <developer id="io.github.aaronburt">
+    <name>Aaron Burt</name>
+  </developer>
+  <description>
+    <p>
+      Satellite reports what your computer is doing to Home Assistant, over MQTT, the
+      Home Assistant mobile app integration or a webhook. This window shows the live
+      readings, lets you choose what is shared, pauses the sensitive sensors for a
+      while, and explains what is wrong when a connection fails.
+    </p>
+    <p>It needs the Satellite agent, which does the reporting in the background.</p>
+  </description>
+  <launchable type="desktop-id">io.github.aaronburt.Satellite.desktop</launchable>
+  <url type="homepage">https://github.com/aaronburt/satellite</url>
+  <url type="bugtracker">https://github.com/aaronburt/satellite/issues</url>
+  <requires>
+    <display_length compare="ge">380</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+</component>

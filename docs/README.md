@@ -10,6 +10,7 @@ webhooks provide an alternative destination for telemetry.
 | --- | --- |
 | Find current priorities and planned work | [GitHub issues](https://github.com/aaronburt/satellite/issues) |
 | Install, build, or configure the desktop agent | [Windows and Linux](../windows/README.md) |
+| Install the native window for the Linux agent | [GNOME](../gnome/README.md) |
 | Install, build, or configure the Android app | [Android](../android/README.md) |
 | Understand components and runtime behavior | [Architecture](architecture.md) |
 | Access the desktop HTTP endpoints from scripts or Go | [HTTP API reference](http-api.md) |

@@ -1,0 +1,46 @@
+.satellite-tile {
+  padding: 14px;
+}
+
+.satellite-graph {
+  color: @accent_color;
+}
+
+.satellite-graph.warning,
+.satellite-gauge.warning > trough > progress {
+  color: @warning_color;
+}
+
+.satellite-graph.error,
+.satellite-gauge.error > trough > progress {
+  color: @error_color;
+}
+
+.satellite-gauge > trough,
+.satellite-gauge > trough > progress {
+  min-height: 8px;
+}
+
+.satellite-gauge.warning > trough > progress,
+.satellite-gauge.error > trough > progress {
+  background-color: currentColor;
+}
+
+.satellite-badge {
+  min-width: 12px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: smaller;
+  font-weight: bold;
+  color: @warning_fg_color;
+  background-color: @warning_bg_color;
+}
+
+.satellite-log cell {
+  padding: 8px 12px;
+}
+
+/* Older libadwaita paints every banner in the accent colour. */
+banner > revealer > widget {
+  background-color: mix(@window_bg_color, @warning_bg_color, 0.3);
+}
