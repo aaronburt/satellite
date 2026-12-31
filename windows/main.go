@@ -156,6 +156,8 @@ func main() {
 
 	thumbStore := screenthumb.NewStore()
 	server.SetThumbnailStore(thumbStore)
+	// Every part the API reports on is set by now.
+	serveLocalAPI(server)
 	thumbs := &screenthumb.Manager{
 		Enabled:  func() bool { return caps.ScreenThumbnail && config.Get().Expose.ScreenThumbnail },
 		Selected: func() []int { return config.Get().ScreenThumbnailDisplays },
@@ -215,6 +217,7 @@ func main() {
 		haCommands.Close()
 		haSink.Close()
 		mqttClient.Stop()
+		server.StopLocal()
 		server.Stop()
 	}
 

@@ -29,6 +29,9 @@ proof of behavior.
   loopback listener, uses a session token for its web API, and requires an API key
   for the optional JSON endpoint. Its [HTML](../windows/internal/webui/static/index.html)
   has embedded styles/scripts and no external font, script, or analytics fetch.
+- On Linux, the [local socket](../windows/internal/localsocket/localsocket_linux.go)
+  serves the management API without a token. Its folder (`0700`) and file (`0600`)
+  modes limit it to the user who runs the agent, and root.
 - The [log webhook](../windows/internal/logger/logger.go) can forward incoming
   notification payloads and remote commands as well as connection messages.
   It is distinct from the sensor webhook and is disabled by default.

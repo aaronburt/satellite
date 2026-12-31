@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Satellite
+Comment=Share this computer's sensors with Home Assistant
+Exec=@BINDIR@/satellite-gnome
+Icon=io.github.aaronburt.Satellite
+Categories=GNOME;GTK;System;Monitor;
+Keywords=Home Assistant;MQTT;Sensors;Monitor;Telemetry;
+StartupNotify=true

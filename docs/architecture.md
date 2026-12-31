@@ -19,6 +19,7 @@ files use Go build constraints to select operating-system APIs.
 | `internal/actions` | Parse and dispatch a fixed set of device actions |
 | `internal/output` | Deliver snapshots to MQTT and the optional telemetry webhook |
 | `internal/webui` | Embedded web UI, authenticated management API, optional `/json` endpoint |
+| `internal/localsocket` | The private Unix socket that serves the management API to the GNOME app (Linux) |
 | `internal/desktopui` | Thin Windows WebView2 client, child-process lifecycle and window focus |
 | `internal/logger` | Application events, UI log streaming, optional log webhook |
 | `internal/toast`, `internal/tray` | Native notifications and the Windows system tray |
@@ -47,13 +48,13 @@ changing its interval currently requires restarting the process.
 | Mode | Behavior |
 | --- | --- |
 | Default on Windows | System tray; Open Satellite enables the web UI and opens its dedicated window; Open in Browser provides browser access |
-| Default on Linux, or `--headless` | Background agent without a tray; exits on a termination signal |
+| Default on Linux, or `--headless` | Background agent without a tray; on Linux it serves the management API on a private Unix socket; exits on a termination signal |
 | `--debug` | Agent plus web UI; prints the token-bearing URL and reads UI HTML from disk when available |
 | `--cli` | Local terminal telemetry dashboard; returns before MQTT/webhook startup |
 | `--export` / `--import` | Configuration operation followed by exit |
 
-`--debug` is the setup/development mode for Linux. `--headless` alone does not
-enable the management UI. The HTML development override is relative to the
+On Linux, `--debug` opens the web UI for setup without the GNOME app. `--headless`
+alone does not enable the web UI. The HTML development override is relative to the
 `windows/` working directory.
 
 On Windows, the dedicated window runs in a `--ui-client` child process of the same
@@ -68,6 +69,11 @@ A native window, written with WinUI 3, is being built in [`winui/`](../winui/REA
 When `app\SatelliteWindow.exe` is next to the agent, the agent starts that instead,
 over the same pipe, and a click on the tray icon opens a small panel. The installer
 does not ship it yet, and the web page window remains the fallback.
+
+On Linux, the window is a separate app in [`gnome/`](../gnome/README.md), written in
+Python with GTK 4 and libadwaita. It holds no state of its own: it reads and changes
+everything through the agent's [local socket](http-api.md#the-local-socket-on-linux),
+so closing it does not stop collection or MQTT. It is not part of releases yet.
 
 ### Configuration and access
 

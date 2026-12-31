@@ -7,6 +7,7 @@ This is a monorepo containing the Satellite apps:
 | App | Path | Description |
 | --- | --- | --- |
 | Windows & Linux | [`windows/`](windows/) | Lightweight telemetry agent and remote controller. Written in Go. |
+| GNOME | [`gnome/`](gnome/) | Native window for the Linux agent, with GTK 4 and libadwaita. Written in Python. Not in releases yet. |
 | Android | [`android/`](android/) | Companion app with MQTT Discovery and a foreground service. Written in Kotlin. |
 
 ## Desktop web UI
@@ -26,6 +27,7 @@ Performance graphs are part of Sensors. Thresholds highlight the web UI only and
 Each app has its own README with build and setup instructions:
 
 - [`windows/README.md`](windows/README.md)
+- [`gnome/README.md`](gnome/README.md)
 - [`android/README.md`](android/README.md)
 
 ## Documentation
@@ -50,7 +52,8 @@ Builds and releases follow the folders changed on `main`:
 | `windows/**` | [Desktop release](.github/workflows/desktop-release.yml) | `satellite.exe`, `Satellite-Setup-vX.Y.exe`, `satellite-linux-amd64` |
 | `android/**` | [Android release](.github/workflows/android-release.yml) | Signed `satellite-android-vX.Y.apk` |
 
-Changes to both folders release both platforms independently. Markdown and platform
+Changes to both folders release both platforms independently. `gnome/**` is only
+checked by [GNOME CI](.github/workflows/gnome-ci.yml); no workflow publishes it yet. Markdown and platform
 `docs/` changes do not publish releases. Each release workflow also watches its own
 file and the shared version scripts.
 

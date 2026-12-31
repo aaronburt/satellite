@@ -1,0 +1,81 @@
+name: GNOME CI
+
+# Only checks the app. Nothing here, or in the release workflows, publishes it.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'gnome/**'
+      - 'windows/**/*.go'
+      - 'windows/go.mod'
+      - '.github/workflows/gnome-ci.yml'
+  pull_request:
+    paths:
+      - 'gnome/**'
+      - 'windows/**/*.go'
+      - 'windows/go.mod'
+      - '.github/workflows/gnome-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gnome-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    # The oldest supported GTK and libadwaita: 4.14 and 1.5.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: 'windows/go.mod'
+          cache: true
+          cache-dependency-path: windows/go.sum
+
+      - name: Install GTK and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gir1.2-adw-1 python3-gi python3-pytest adwaita-icon-theme \
+            xvfb xauth dbus meson desktop-file-utils appstream
+
+      - name: Lint
+        working-directory: gnome
+        run: |
+          pipx run ruff==0.16.9 check .
+          pipx run ruff==0.16.9 format --check .
+
+      - name: Build the agent
+        working-directory: windows
+        run: go build -o "$RUNNER_TEMP/satellite" .
+
+      - name: Test
+        working-directory: gnome
+        env:
+          GSK_RENDERER: cairo
+          GTK_A11Y: none
+        run: |
+          SATELLITE_AGENT="$RUNNER_TEMP/satellite" \
+            xvfb-run -a dbus-run-session /usr/bin/python3 -m pytest -rs
+
+      - name: Install
+        working-directory: gnome
+        run: |
+          prefix="$RUNNER_TEMP/prefix"
+          meson setup "$RUNNER_TEMP/build" --prefix "$prefix" -Dpython=/usr/bin/python3
+          meson install -C "$RUNNER_TEMP/build"
+          desktop-file-validate "$prefix"/share/applications/*.desktop
+          appstreamcli validate --no-net "$prefix"/share/metainfo/*.xml
+          cd / && "$prefix/bin/satellite-gnome" --help

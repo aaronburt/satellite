@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkShortcutsWindow" id="shortcuts">
+    <property name="modal">1</property>
+    <child>
+      <object class="GtkShortcutsSection">
+        <child>
+          <object class="GtkShortcutsGroup">
+            <property name="title">Go to</property>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Sensors</property>
+              <property name="action-name">win.section::sensors</property>
+            </object></child>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Privacy</property>
+              <property name="action-name">win.section::privacy</property>
+            </object></child>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Diagnostics</property>
+              <property name="action-name">win.section::diagnostics</property>
+            </object></child>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Logs</property>
+              <property name="action-name">win.section::logs</property>
+            </object></child>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Search logs</property>
+              <property name="action-name">win.search-logs</property>
+            </object></child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkShortcutsGroup">
+            <property name="title">General</property>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Preferences</property>
+              <property name="action-name">win.preferences</property>
+            </object></child>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Keyboard shortcuts</property>
+              <property name="action-name">win.show-help-overlay</property>
+            </object></child>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Close window</property>
+              <property name="action-name">window.close</property>
+            </object></child>
+            <child><object class="GtkShortcutsShortcut">
+              <property name="title">Quit</property>
+              <property name="action-name">app.quit</property>
+            </object></child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>
