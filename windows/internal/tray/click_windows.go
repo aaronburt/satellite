@@ -10,7 +10,39 @@ import (
 
 var trayClickCallback uintptr
 
-func installTrayDoubleClick(open chan struct{}) error {
+const (
+	leftButtonUp      = 0x0202
+	leftButtonDblClk  = 0x0203
+	trayIconMessageID = 0x0401
+)
+
+// leftClicks tells a click from a double click. Windows sends a double click as
+// up, double click, up, so the last "up" must not count as another click.
+type leftClicks struct{ afterDouble bool }
+
+func (l *leftClicks) handle(event uintptr) (single, double, handled bool) {
+	switch event {
+	case leftButtonUp:
+		single = !l.afterDouble
+		l.afterDouble = false
+		return single, false, true
+	case leftButtonDblClk:
+		l.afterDouble = true
+		return false, true, true
+	}
+	return false, false, false
+}
+
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+// installTrayClicks reports left clicks on the tray icon. Without it, systray
+// opens its menu on a left click.
+func installTrayClicks(single, double chan struct{}) error {
 	user32 := windows.NewLazySystemDLL("user32.dll")
 	findWindow := user32.NewProc("FindWindowExW")
 	getProcess := user32.NewProc("GetWindowThreadProcessId")
@@ -42,16 +74,17 @@ func installTrayDoubleClick(open chan struct{}) error {
 	if previous == 0 {
 		return fmt.Errorf("read tray window procedure: %w", err)
 	}
+	var clicks leftClicks
 	trayClickCallback = windows.NewCallback(func(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr {
-		if message == 0x0401 {
-			switch lparam {
-			case 0x0202:
-				return 0
-			case 0x0203:
-				select {
-				case open <- struct{}{}:
-				default:
-				}
+		if message == trayIconMessageID {
+			one, two, handled := clicks.handle(lparam)
+			if one {
+				signal(single)
+			}
+			if two {
+				signal(double)
+			}
+			if handled {
 				return 0
 			}
 		}
@@ -60,7 +93,7 @@ func installTrayDoubleClick(open chan struct{}) error {
 	})
 	result, _, err := setProc.Call(window, index, trayClickCallback)
 	if result == 0 {
-		return fmt.Errorf("install tray double-click handler: %w", err)
+		return fmt.Errorf("install tray click handler: %w", err)
 	}
 	return nil
 }
