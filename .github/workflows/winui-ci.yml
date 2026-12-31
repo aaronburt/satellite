@@ -64,7 +64,9 @@ jobs:
         id: build
         if: ${{ !cancelled() }}
         working-directory: winui
-        run: dotnet publish Satellite.Desktop -c Release -p:Platform=x64 -o "$env:RUNNER_TEMP\app"
+        run: |
+          dotnet publish Satellite.Desktop -c Release -p:Platform=x64 -o "$env:RUNNER_TEMP\app"
+          Get-ChildItem "$env:RUNNER_TEMP\app" -Recurse -Include Satellite*, *.pri, *.xbf | ForEach-Object { "$($_.Length) $($_.FullName)" }
 
       - name: Open every page of the app
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

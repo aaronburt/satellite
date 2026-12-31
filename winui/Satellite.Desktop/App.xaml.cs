@@ -29,7 +29,7 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
-        UnhandledException += (_, e) => Console.Error.WriteLine(e.Exception);
+        UnhandledException += (_, e) => Report(e.Exception);
     }
 
     /// <summary>What the pages show. The window opens a page only once this is there.</summary>
@@ -56,7 +56,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             // Ending is better than staying without a window: the agent then opens the web page.
-            Console.Error.WriteLine(ex);
+            Report(ex);
             Environment.Exit(1);
         }
     }
@@ -97,6 +97,19 @@ public partial class App : Application
             Native.ShowMessage("Satellite opens this window itself. Look for its icon near the clock, and double-click it.");
         }
         await ExitAsync();
+    }
+
+    private static void Report(Exception ex)
+    {
+        // WinUI keeps the useful part, such as the line of XAML, out of the message.
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            foreach (var key in e.Data.Keys)
+            {
+                Console.Error.WriteLine($"{key}: {e.Data[key]}");
+            }
+        }
+        Console.Error.WriteLine(ex);
     }
 
     /// <summary>Opens the window, or brings it to the front. With no page it stays where it was.</summary>
