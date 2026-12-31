@@ -421,6 +421,20 @@ func (e ExposeConfig) MediaActionAllowed(action string) bool {
 	return false
 }
 
+// Clone returns a copy that shares nothing with e, so decoding JSON onto the copy
+// leaves e as it was.
+func (e ExposeConfig) Clone() ExposeConfig {
+	if e.MediaCommands != nil {
+		commands := *e.MediaCommands
+		e.MediaCommands = &commands
+	}
+	if e.MediaPermissions != nil {
+		permissions := *e.MediaPermissions
+		e.MediaPermissions = &permissions
+	}
+	return e
+}
+
 func (e ExposeConfig) MediaCommandsEnabled() bool {
 	if e.MediaCommands != nil {
 		return *e.MediaCommands

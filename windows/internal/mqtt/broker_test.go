@@ -99,7 +99,9 @@ func (b *testBroker) all() []recorded {
 // waitFor polls cond until it is true or the deadline passes.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// The client gives up on one connection attempt after 5 seconds and tries
+	// again, so allow for more than one attempt on a busy machine.
+	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return

@@ -393,6 +393,23 @@ func TestConfigBadRequestsAndPortChange(t *testing.T) {
 	}
 }
 
+func TestRejectedConfigChangesNothing(t *testing.T) {
+	cfg := config.DefaultConfig()
+	off := false
+	cfg.Expose.MediaCommands = &off
+	cfg.Expose.MediaPermissions = &config.MediaPermissions{PlayPause: true}
+	_, base, token := startTestServer(t, cfg)
+	resp, body := apiRequest(t, http.MethodPost, base+"/api/config", token, json.RawMessage(
+		`{"expose":{"media_commands":true,"media_permissions":{"stop":true}},"screen_thumbnail_displays":[-1]}`))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("saved an invalid config: %d %s", resp.StatusCode, body)
+	}
+	got := config.Get().Expose
+	if *got.MediaCommands || *got.MediaPermissions != (config.MediaPermissions{PlayPause: true}) {
+		t.Fatalf("a rejected request allowed media controls: %v %+v", *got.MediaCommands, *got.MediaPermissions)
+	}
+}
+
 func TestConfigExportAndImport(t *testing.T) {
 	collector := telemetry.NewCollector()
 	client := mqtt.NewClient()

@@ -1,0 +1,65 @@
+<Page
+    x:Class="Satellite.Desktop.Views.MaintenancePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:look="using:Satellite.Desktop"
+    xmlns:local="using:Satellite.Desktop.Controls"
+    xmlns:core="using:Satellite.Core.ViewModels"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    NavigationCacheMode="Required">
+    <ScrollViewer Padding="{StaticResource PagePadding}">
+        <StackPanel Style="{StaticResource PageStack}">
+            <local:PageHeader Title="Maintenance" IsSettingsPage="True" />
+            <local:ToggleCard Row="{x:Bind View.CheckUpdates}">
+                <local:ToggleCard.HeaderIcon><FontIcon Glyph="&#xE895;" /></local:ToggleCard.HeaderIcon>
+            </local:ToggleCard>
+            <local:ToggleCard Row="{x:Bind View.AutoUpdate}">
+                <local:ToggleCard.HeaderIcon><FontIcon Glyph="&#xE896;" /></local:ToggleCard.HeaderIcon>
+            </local:ToggleCard>
+
+            <TextBlock Text="Backup" Style="{StaticResource SectionTitle}" />
+            <controls:SettingsExpander Header="Export settings" Description="Saves a .satconfig file you can import on another computer" IsExpanded="True">
+                <controls:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE898;" /></controls:SettingsExpander.HeaderIcon>
+                <controls:SettingsExpander.Items>
+                    <controls:SettingsCard ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="16" Padding="0,8">
+                            <PasswordBox Header="Passphrase (optional)" Description="Without one, passwords in the file are readable."
+                                         Password="{x:Bind View.ExportPassphrase, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Click="OnExport" AutomationProperties.Name="Export">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE898;" Style="{StaticResource ButtonIcon}" />
+                                    <TextBlock Text="Export" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </controls:SettingsCard>
+                </controls:SettingsExpander.Items>
+            </controls:SettingsExpander>
+            <controls:SettingsExpander Header="Import settings" Description="Reads a .satconfig or .json file" IsExpanded="True">
+                <controls:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE896;" /></controls:SettingsExpander.HeaderIcon>
+                <controls:SettingsExpander.Items>
+                    <controls:SettingsCard ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="16" Padding="0,8">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Button Content="Choose a file" Click="OnChooseImport" />
+                                <TextBlock Text="{x:Bind View.ImportFileName, Mode=OneWay}" VerticalAlignment="Center" Style="{StaticResource SecondaryBody}" />
+                            </StackPanel>
+                            <PasswordBox Header="File passphrase" Description="Only for encrypted files."
+                                         Password="{x:Bind View.ImportPassphrase, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                    <controls:SettingsCard Header="Use this computer’s name" Description="Keeps two computers from sharing one ID">
+                        <ToggleSwitch IsOn="{x:Bind View.UseThisComputersName, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button Content="Import and apply" Click="OnImport" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind View.CanImport, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind View.ImportResult, Mode=OneWay}" look:Look.Tone="{x:Bind View.ImportTone, Mode=OneWay}" VerticalAlignment="Center"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                </controls:SettingsExpander.Items>
+            </controls:SettingsExpander>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

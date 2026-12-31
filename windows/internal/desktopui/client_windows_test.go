@@ -2,9 +2,11 @@ package desktopui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -82,6 +84,111 @@ func TestClientStartupFailure(t *testing.T) {
 	}
 }
 
+func helper(mode string) *exec.Cmd {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestClientHelper$")
+	cmd.Env = append(os.Environ(), "SATELLITE_UI_TEST_HELPER="+mode)
+	return cmd
+}
+
+const testURL = "http://127.0.0.1:1234/?token=secret"
+
+func TestNativeWindowIsPreferred(t *testing.T) {
+	quit := make(chan struct{}, 1)
+	client := &Client{
+		command: func() (*exec.Cmd, error) { return nil, errors.New("the web page was opened") },
+		native:  func() *exec.Cmd { return helper("native") },
+		onQuit:  func() { quit <- struct{}{} },
+	}
+	t.Cleanup(client.Close)
+	if !client.HasPanel() {
+		t.Fatal("native window not noticed")
+	}
+	if err := client.Open(testURL); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-quit:
+		t.Fatal("quit before the person asked")
+	case <-time.After(100 * time.Millisecond):
+	}
+	first := client.cmd.Process.Pid
+	// The helper only answers "quit" to a well-formed panel request.
+	if err := client.OpenPanel(testURL); err != nil {
+		t.Fatal(err)
+	}
+	if client.cmd.Process.Pid != first {
+		t.Fatal("the panel started another process")
+	}
+	select {
+	case <-quit:
+	case <-time.After(3 * time.Second):
+		t.Fatal("quit was not passed on")
+	}
+}
+
+func TestQuitCanCloseTheClient(t *testing.T) {
+	closed := make(chan struct{})
+	var client *Client
+	client = &Client{native: func() *exec.Cmd { return helper("native") }, onQuit: func() {
+		client.Close()
+		close(closed)
+	}}
+	t.Cleanup(client.Close)
+	if err := client.OpenPanel(testURL); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("quitting deadlocked")
+	}
+}
+
+func TestWebPageOpensWhenNativeWindowFails(t *testing.T) {
+	client := &Client{
+		command: func() (*exec.Cmd, error) { return helper("1"), nil },
+		native:  func() *exec.Cmd { return helper("fail") },
+	}
+	t.Cleanup(client.Close)
+	if client.OpenPanel(testURL) == nil {
+		t.Fatal("the web page has no panel to open")
+	}
+	if err := client.Open(testURL); err != nil {
+		t.Fatal(err)
+	}
+	pid := client.cmd.Process.Pid
+	if client.OpenPanel(testURL) == nil {
+		t.Fatal("a panel request was sent to the web page")
+	}
+	if err := client.Open(testURL); err != nil || client.cmd.Process.Pid != pid {
+		t.Fatalf("the web page window was lost: %v", err)
+	}
+}
+
+func TestNativeCommand(t *testing.T) {
+	folder := t.TempDir()
+	if nativeCommand(folder) != nil {
+		t.Fatal("found a native window that is not installed")
+	}
+	path := filepath.Join(folder, "app", "SatelliteWindow.exe")
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if nativeCommand(folder) != nil {
+		t.Fatal("a folder is not a program")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := nativeCommand(folder)
+	if cmd == nil || cmd.Path != path || len(cmd.Args) != 1 {
+		t.Fatalf("got %v; the token must not be on the command line", cmd)
+	}
+}
+
 func TestClientHelper(t *testing.T) {
 	mode := os.Getenv("SATELLITE_UI_TEST_HELPER")
 	if mode == "" {
@@ -91,6 +198,20 @@ func TestClientHelper(t *testing.T) {
 		os.Exit(1)
 	}
 	decoder := json.NewDecoder(os.Stdin)
+	if mode == "native" {
+		for first := true; ; first = false {
+			var request any
+			if decoder.Decode(&request) != nil {
+				os.Exit(0)
+			}
+			if first {
+				fmt.Println("ready")
+			}
+			if panel, ok := request.(map[string]any); ok && panel["view"] == "flyout" && panel["url"] == testURL {
+				fmt.Println("quit")
+			}
+		}
+	}
 	var target string
 	if decoder.Decode(&target) != nil || validateURL(target) != nil {
 		os.Exit(2)

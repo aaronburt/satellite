@@ -183,6 +183,32 @@ func TestEventLoop(t *testing.T) {
 	}
 }
 
+func TestIconClickOpensThePanelOnlyWithTheNativeApp(t *testing.T) {
+	originalPanel, originalHas := openPanel, hasPanel
+	t.Cleanup(func() { openPanel, hasPanel = originalPanel, originalHas })
+	installed := false
+	var opened []string
+	hasPanel = func(*desktopui.Client) bool { return installed }
+	openPanel = func(_ *desktopui.Client, target string) error {
+		opened = append(opened, target)
+		return nil
+	}
+	server := webui.NewServer(telemetry.NewCollector(), mqtt.NewClient())
+	server.SetWebUIEnabled(false)
+	defer server.Stop()
+	tray := &Tray{server: server}
+
+	tray.openPanel()
+	if len(opened) != 0 || server.IsWebUIEnabled() {
+		t.Fatal("a click did something without the native app")
+	}
+	installed = true
+	tray.openPanel()
+	if len(opened) != 1 || opened[0] != server.URL() || !server.IsRunning() {
+		t.Fatalf("opened %v, running %v", opened, server.IsRunning())
+	}
+}
+
 func TestOpenWebUIClientInvocation(t *testing.T) {
 	opened := make(chan string, 4)
 	origOpen := openClient

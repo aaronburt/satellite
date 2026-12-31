@@ -1,0 +1,16 @@
+<UserControl
+    x:Class="Satellite.Desktop.Controls.FileField"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Satellite.Desktop.Controls">
+    <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox Header="{x:Bind Header}" PlaceholderText="No file"
+                 Text="{x:Bind Field.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <Button Grid.Column="1" Content="Browse" Click="OnBrowse" VerticalAlignment="Bottom"
+                AutomationProperties.Name="{x:Bind controls:FileField.BrowseName(Header)}" />
+    </Grid>
+</UserControl>
