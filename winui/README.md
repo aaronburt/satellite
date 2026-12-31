@@ -18,7 +18,9 @@ API returns. The window with the web page stays as the fallback.
 
 ## Try it
 
-On Windows, with the .NET 10 SDK and Go:
+Open a run of [Windows app CI](https://github.com/aaronburt/satellite/actions/workflows/winui-ci.yml),
+download `windows-app`, unzip it and start `satellite.exe`. Or build it on
+Windows, with the .NET 10 SDK and Go:
 
 ```powershell
 cd winui

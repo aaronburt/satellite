@@ -52,7 +52,9 @@ jobs:
 
       - name: Build the agent
         working-directory: windows
-        run: go build -o "$env:RUNNER_TEMP\agent\satellite.exe" .
+        run: |
+          go build -o "$env:RUNNER_TEMP\agent\satellite.exe" .
+          go build -ldflags "-H windowsgui" -o "$env:RUNNER_TEMP\satellite\satellite.exe" .
 
       - name: Test the app's logic, also against the real agent
         working-directory: winui/Satellite.Core.Tests
@@ -65,14 +67,14 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: winui
         run: |
-          dotnet publish Satellite.Desktop -c Release -p:Platform=x64 -o "$env:RUNNER_TEMP\app"
-          Get-ChildItem "$env:RUNNER_TEMP\app" -Recurse -Include Satellite*, *.pri, *.xbf | ForEach-Object { "$($_.Length) $($_.FullName)" }
+          dotnet publish Satellite.Desktop -c Release -p:Platform=x64 -o "$env:RUNNER_TEMP\satellite\app"
+          Get-ChildItem "$env:RUNNER_TEMP\satellite\app" -Recurse -Include Satellite*, *.pri, *.xbf | ForEach-Object { "$($_.Length) $($_.FullName)" }
 
       - name: Open every page of the app
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: winui/Satellite.Desktop.Tests
         env:
-          SATELLITE_WINDOW_PATH: ${{ runner.temp }}\app\SatelliteWindow.exe
+          SATELLITE_WINDOW_PATH: ${{ runner.temp }}\satellite\app\SatelliteWindow.exe
           SATELLITE_SCREENSHOTS: ${{ runner.temp }}\screenshots
         run: dotnet test
 
@@ -94,10 +96,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload the app
+      # Unzip it and start satellite.exe to try the app.
+      - name: Upload the agent with the app
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: windows-app
-          path: ${{ runner.temp }}\app
+          path: ${{ runner.temp }}\satellite
           retention-days: 14
